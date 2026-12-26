@@ -1,12 +1,12 @@
 #!/bin/sh
-# Stages the clutch and runs the headless checks. `SLUG` names the slug to use.
+# Stages the native library and runs the headless checks. `SLUG` names the slug to use.
 set -eu
 cd "$(dirname "$0")/.."
 slug=${SLUG:-slug}
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-"$slug" stage clutch/slug-arcade.clutch
+"$slug" stage .
 SLUG_ARCADE_HEADLESS=tests/headless.input SLUG_ARCADE_OUT="$out" \
     SLUG_ARCADE_SOUNDS="$out/sounds" "$slug" tests/all.slug
 

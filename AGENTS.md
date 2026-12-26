@@ -11,18 +11,17 @@ failures before changing the environment.
 
 ## Project details
 
-- Purpose and expected behavior: the `slug.arcade` clutch, a 1-bit display,
+- Purpose and expected behavior: the `slug.arcade` module, a 1-bit display,
   keyboard input, sound, and a 60 Hz frame clock, on macOS and Linux.
-- Supported Slug revision and runner path: release 0.11.2 or later,
+- Supported Slug revision and runner path: a release later than 0.11.3,
   `<home>/bin/slug`.
 - Required clutches and platform dependencies: `slug-core`; a C compiler, and
   on Linux the X11 and OpenGL development packages (see `README.md`).
-- Source modules and their responsibilities: the module is
-  `clutch/slug-arcade.clutch/modules/arcade.slug` over
-  `native/source/arcade.c`; `src/main.slug` is a small demo.
+- Source modules and their responsibilities: `src/slug/arcade.slug`
+  over `native/source/arcade.c`, bound by `[native]` in `project.toml`; `src/main.slug` is a small demo.
 - Run command: `slug .` (opens a window).
 - Test command: `sh scripts/test.sh`, with `SLUG` naming the runner. It stages
-  the clutch and runs headless. Do not run `tests/all.slug` by itself: without
+  the native library and runs headless. Do not run `tests/all.slug` by itself: without
   the headless variables it opens a window and fails.
 - Required configuration and sample values: none.
 

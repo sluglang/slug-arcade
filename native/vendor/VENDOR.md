@@ -17,4 +17,4 @@ use raylib's Makefile.
 change is marked `// slug: disabled`.
 
 To update: unpack a new release, copy the same files, reapply the
-`config.h` changes, and rebuild with `slug stage clutch/slug-arcade.clutch`.
+`config.h` changes, and rebuild with `slug stage .`.
