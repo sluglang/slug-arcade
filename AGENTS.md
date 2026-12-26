@@ -12,11 +12,11 @@ failures before changing the environment.
 ## Project details
 
 - Purpose and expected behavior: the `slug.arcade` module, a 1-bit display,
-  keyboard input, sound, and a 60 Hz frame clock, on macOS and Linux.
+  keyboard input, sound, and a 60 Hz frame clock, on macOS, Linux and Windows.
 - Supported Slug revision and runner path: release 0.11.4 or later,
   `<home>/bin/slug`.
 - Required clutches and platform dependencies: `slug-core`; a C compiler, and
-  on Linux the X11 and OpenGL development packages (see `README.md`).
+  on Linux the X11 and OpenGL development packages; on Windows LLVM and Git (see `README.md`).
 - Source modules and their responsibilities: `src/slug/arcade.slug`
   over `native/source/arcade.c`, bound by `[native]` in `project.toml`; `src/main.slug` is a small demo.
 - Run command: `slug .` (opens a window).

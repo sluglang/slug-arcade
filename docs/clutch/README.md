@@ -1,7 +1,7 @@
 # slug-arcade
 
 A 1-bit arcade display, keyboard input, sound, and a 60 Hz frame clock, on
-macOS and Linux.
+macOS, Linux and Windows.
 
 [Source](https://github.com/sluglang/slug-arcade/blob/master/src/slug/arcade.slug).
 

@@ -16,11 +16,13 @@ sources = ["native/source/arcade.c"]
 "macos-aarch64" = ["native/macos-aarch64/libraylib.a", "-Wl,-framework,Cocoa", "-Wl,-framework,QuartzCore", "-Wl,-framework,IOKit", "-Wl,-framework,CoreVideo", "-Wl,-framework,OpenGL", "-Wl,-framework,CoreAudio", "-Wl,-framework,AudioToolbox"]
 "linux-aarch64" = ["native/linux-aarch64/libraylib.a", "-lGL", "-lX11", "-lpthread", "-ldl", "-lrt", "-lm"]
 "linux-x86_64" = ["native/linux-x86_64/libraylib.a", "-lGL", "-lX11", "-lpthread", "-ldl", "-lrt", "-lm"]
+"windows-x86_64" = ["native/windows-x86_64/libraylib.a", "-D_CRT_SECURE_NO_WARNINGS", "-lopengl32", "-lgdi32", "-lwinmm", "-luser32", "-lshell32"]
 
 [native.libraries]
 "macos-aarch64" = "native/macos-aarch64/libslug_arcade.dylib"
 "linux-aarch64" = "native/linux-aarch64/libslug_arcade.so"
 "linux-x86_64" = "native/linux-x86_64/libslug_arcade.so"
+"windows-x86_64" = "native/windows-x86_64/slug_arcade.dll"
 
 [native.functions."slug.arcade"]
 openRaw = { symbol = "slug_arcade_open", signature = "(cstr title, i32 width, i32 height, i32 rotate, i32 scale) -> i32" }
