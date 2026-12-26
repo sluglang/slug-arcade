@@ -13,7 +13,7 @@ headers = ["native/source/slug_arcade.h"]
 sources = ["native/source/arcade.c"]
 
 [native.link_args]
-"macos-aarch64" = ["native/macos-aarch64/libraylib.a", "-Wl,-framework,Cocoa", "-Wl,-framework,IOKit", "-Wl,-framework,CoreVideo", "-Wl,-framework,OpenGL", "-Wl,-framework,CoreAudio", "-Wl,-framework,AudioToolbox"]
+"macos-aarch64" = ["native/macos-aarch64/libraylib.a", "-Wl,-framework,Cocoa", "-Wl,-framework,QuartzCore", "-Wl,-framework,IOKit", "-Wl,-framework,CoreVideo", "-Wl,-framework,OpenGL", "-Wl,-framework,CoreAudio", "-Wl,-framework,AudioToolbox"]
 "linux-aarch64" = ["native/linux-aarch64/libraylib.a", "-lGL", "-lX11", "-lpthread", "-ldl", "-lrt", "-lm"]
 "linux-x86_64" = ["native/linux-x86_64/libraylib.a", "-lGL", "-lX11", "-lpthread", "-ldl", "-lrt", "-lm"]
 
