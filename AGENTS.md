@@ -13,7 +13,7 @@ failures before changing the environment.
 
 - Purpose and expected behavior: the `slug.arcade` module, a 1-bit display,
   keyboard input, sound, and a 60 Hz frame clock, on macOS and Linux.
-- Supported Slug revision and runner path: a release later than 0.11.3,
+- Supported Slug revision and runner path: release 0.11.4 or later,
   `<home>/bin/slug`.
 - Required clutches and platform dependencies: `slug-core`; a C compiler, and
   on Linux the X11 and OpenGL development packages (see `README.md`).

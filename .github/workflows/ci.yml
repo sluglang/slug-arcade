@@ -1,0 +1,99 @@
+# Builds and tests the native library on each platform, packs them into one
+# archive, and on a version tag drafts a release holding it.
+name: ci
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SLUG_VERSION: "0.11.4"
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, platform: linux-x86_64, sha256: cbb414c740c74aee6deb95be0ed0f38295f6826890b8a9ce48bb125c53960770 }
+          - { os: ubuntu-22.04-arm, platform: linux-aarch64, sha256: 8e0e584d215cafd8e9fbb907e9d97880cd4d0dfeaf0466fd06c54d3c693d7b0d }
+          - { os: macos-latest, platform: macos-aarch64, sha256: cfa3fd56faef0d40e178d7bfd4f019820eb8cae4178b34749628937c45dde051 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install the X11 and OpenGL headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl-dev
+      - name: Install Slug
+        run: |
+          name="slug-$SLUG_VERSION-${{ matrix.platform }}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "https://github.com/sluglang/slug-rs/releases/download/v$SLUG_VERSION/$name.tar.gz"
+          echo "${{ matrix.sha256 }}  $name.tar.gz" | shasum -a 256 -c
+          tar -xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
+      - run: sh scripts/test.sh
+      - run: tar -cf "native-${{ matrix.platform }}.tar" "native/${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: native-${{ matrix.platform }}.tar
+
+  pack:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Slug
+        run: |
+          name="slug-$SLUG_VERSION-linux-x86_64"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "https://github.com/sluglang/slug-rs/releases/download/v$SLUG_VERSION/$name.tar.gz"
+          echo "cbb414c740c74aee6deb95be0ed0f38295f6826890b8a9ce48bb125c53960770  $name.tar.gz" | shasum -a 256 -c
+          tar -xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Pack
+        run: |
+          for archive in artifacts/native-*.tar; do tar -xf "$archive"; done
+          rm -r artifacts
+          mkdir -p dist
+          slug pack . dist
+          (cd dist && sha256sum *.clutch > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clutch
+          path: dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: pack
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: clutch
+          path: dist
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -f "dist/slug-arcade-${GITHUB_REF_NAME#v}.clutch"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag dist/*
