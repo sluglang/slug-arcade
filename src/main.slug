@@ -1,0 +1,5 @@
+val greeting = import("greeting")
+
+val main = fn() {
+    println(greeting.greet("Slug"))
+}
