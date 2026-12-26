@@ -1,0 +1,89 @@
+// The colour display, headless: run by scripts/test.sh with tests/game.input.
+val arcade = import("slug.arcade")
+val test = import("slug.test")
+
+val ran = fn() {
+    arcade.run(
+        {width: 320, height: 180},
+        fn() {
+            {
+                frame: 0,
+                x: 10,
+                ship: arcade.picture(["#.", "##"], {"#": 0xff8800}),
+                layer: arcade.target(64, 32),
+            }
+        },
+        fn(state) {
+            if (state.frame == 3) {
+                nil
+            } else {
+                test.assertEqual(arcade.down("left"), state.frame >= 1)
+                test.assertEqual(arcade.pressed("left"), state.frame == 1)
+                test.assertEqual(arcade.pressed("mouse-left"), state.frame == 2)
+                test.assertEqual(arcade.mouse(), if (state.frame < 2) { [0, 0] } else { [40, 50] })
+                state + {frame: state.frame + 1, x: state.x + 5}
+            }
+        },
+        fn(state) {
+            test.assertEqual(arcade.drawn(), "")
+            arcade.clear(0x102030)
+            arcade.into(state.layer, fn() { arcade.circle(8, 8, 4, 0xffffff, {alpha: 128, add: true}) })
+            arcade.camera({x: state.x, y: 90, zoom: 2}, fn() {
+                arcade.draw(state.ship, state.x, 90, {angle: 90, flipX: true, tint: 0x00ff00})
+                arcade.draw(state.layer, 0, 0)
+            })
+            arcade.rect(1, 2, 3.5, 4, 0xff0000, {fill: false})
+            arcade.text(5, 6, "HI", 0xffffff, 2)
+            if (state.frame == 1) {
+                test.assertEqual(arcade.drawn(), lines([
+                    "clear #102030",
+                    "into 2",
+                    "circle 8.00 8.00 4.00 #ffffff alpha=128 add",
+                    "screen",
+                    "camera 15.00 90.00 2.00 0.00",
+                    "texture 1 15.00 90.00 90.00 -1.00 1.00 #00ff00",
+                    "texture 2 0.00 0.00 0.00 1.00 1.00 #ffffff",
+                    "camera end",
+                    "rect 1.00 2.00 3.50 4.00 #ff0000 outline",
+                    "text 5.00 6.00 2 \"HI\" #ffffff",
+                ]))
+            }
+        },
+    )
+}
+
+val lines = fn(all:list<str>):str {
+    val joined = fn(i:num, out:str):str {
+        if (i == len(all)) { out } else { recur(i + 1, out + all[i] + "\n") }
+    }
+    joined(0, "")
+}
+
+val checks = fn() {
+    test.assertEqual(arcade.textWidth("HI"), 10)
+    arcade.open("test", 64, 64, {colour: true})
+    val old = arcade.picture(["#"], {"#": 0xffffff})
+    test.assertEqual([arcade.width(old), arcade.height(old)], [1, 1])
+    test.assertThrows(fn() { arcade.present(0x"00") })
+    test.assertThrows(fn() { arcade.screenshot("never.png") })
+    test.assertThrows(fn() { arcade.into(old, fn() { nil }) })
+    val layer = arcade.target(8, 8)
+    test.assertThrows(fn() { arcade.into(layer, fn() { arcade.draw(layer, 0, 0) }) })
+    test.assertThrows(fn() { arcade.draw(old, 0, 0, {from: [1, 0, 1, 1]}) })
+    test.assertThrows(fn() { arcade.texture(0x"00112233") })
+    arcade.close()
+
+    // A texture outlives its display, and is then refused.
+    arcade.open("again", 64, 64, {colour: true})
+    test.assertThrows(fn() { arcade.draw(old, 0, 0) })
+    // Each display starts the headless logs afresh, so this one is checked.
+    arcade.sound("zap", 0x"80ff0080")
+    arcade.effect("zap", {volume: 0.5, pitch: 2})
+    arcade.close()
+}
+
+val main = fn() {
+    ran()
+    checks()
+    println("colour checks passed")
+}

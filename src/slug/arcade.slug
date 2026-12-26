@@ -1,6 +1,7 @@
 /**
- * slug.arcade — a 1-bit arcade display, keyboard input, sound, and a 60 Hz
- * frame clock. Failures throw `native.arcade`.
+ * slug.arcade — a 2D game library on raylib: a colour display, textures, a
+ * camera, keyboard, mouse and sound, and a 60 Hz game loop. It also has a
+ * 1-bit arcade display. Failures throw `native.arcade`.
  *
  * The clutch's docs/ describes it in full.
  */
@@ -14,7 +15,10 @@ export val keys = [
     "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
     "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    "mouse-left", "mouse-right", "mouse-middle",
 ]
+
+val bytes = import("slug.bytes")
 
 // Typed native bindings, declared in this clutch's manifest.
 foreign openRaw = fn(title:str, width:num, height:num, rotate:num, scale:num):num
@@ -28,6 +32,33 @@ foreign screenshotRaw = fn(path:str, scale:num):num
 foreign soundRaw = fn(name:str, samples:bytes, rate:num):num
 foreign playRaw = fn(name:str, mode:num):num
 foreign closeRaw = fn():nil
+foreign wavRaw = fn(name:str, data:bytes):num
+foreign effectRaw = fn(name:str, volume:num, pitch:num):num
+foreign openGameRaw = fn(title:str, width:num, height:num, scale:num):num
+foreign tickRaw = fn():bool
+foreign clearRaw = fn(rgb:num):num
+foreign rectRaw = fn(x:num, y:num, width:num, height:num, rgb:num, alpha:num, add:bool, fill:bool):num
+foreign lineRaw = fn(x1:num, y1:num, x2:num, y2:num, thickness:num, rgb:num, alpha:num, add:bool):num
+foreign circleRaw = fn(x:num, y:num, radius:num, rgb:num, alpha:num, add:bool, fill:bool):num
+foreign triangleRaw = fn(x1:num, y1:num, x2:num, y2:num, x3:num, y3:num, rgb:num, alpha:num, add:bool, fill:bool):num
+foreign textRaw = fn(x:num, y:num, message:str, scale:num, rgb:num, alpha:num, add:bool):num
+foreign textWidthRaw = fn(message:str, scale:num):num
+foreign pngRaw = fn(data:bytes, smooth:bool):[num, Texture|nil]
+foreign pixelsRaw = fn(width:num, height:num, rgba:bytes, smooth:bool):[num, Texture|nil]
+foreign targetRaw = fn(width:num, height:num, smooth:bool):[num, Texture|nil]
+foreign widthRaw = fn(picture:Texture):num
+foreign heightRaw = fn(picture:Texture):num
+foreign drawRaw = fn(picture:Texture, x:num, y:num, angle:num, scaleX:num, scaleY:num, fromX:num, fromY:num, width:num, height:num, tint:num, alpha:num, add:bool):num
+foreign intoRaw = fn(target:Texture):num
+foreign screenRaw = fn():num
+foreign cameraRaw = fn(x:num, y:num, zoom:num, angle:num):num
+foreign cameraEndRaw = fn():num
+foreign mouseXRaw = fn():num
+foreign mouseYRaw = fn():num
+foreign drawnRaw = fn():str
+
+/** A picture on the GPU, made by `texture`, `picture`, `pixels` or `target`. */
+export resource Texture
 
 val fail = fn(msg:str) {
     throw Error(type = "native.arcade", msg = msg)
@@ -43,6 +74,12 @@ val checked = fn(status:num, what:str):nil {
         5 => fail("cannot write " + what)
         6 => fail("cannot open a window")
         7 => fail("no sound is named " + what)
+        8 => fail(what + " is not for this kind of display: open it with or without `colour`")
+        9 => fail("cannot read " + what)
+        10 => fail(what + " needs a window: a headless run has no pixels")
+        11 => fail(what + ": a target or camera cannot be used inside itself or another")
+        12 => fail(what + ": the texture is not one of this display's, or there are too many")
+        13 => fail("cannot read " + what + " as a WAV file")
         _ => fail("unexpected status from " + what)
     }
 }
@@ -63,16 +100,23 @@ val known = fn(key:str):str {
 /**
  * What `open` may be told, each optional, as `open` describes.
  */
-export type Options = {rotate: bool|nil, scale: num|nil}
+export type Options = {rotate: bool|nil, scale: num|nil, colour: bool|nil}
 
 /**
- * Opens the display for frames of `width` by `height` bits; `width` must be a
- * multiple of 8. Options: `rotate` (default false) shows frames turned for an
- * upright monitor, and `scale` (default 2) enlarges the window.
+ * Opens a display of `width` by `height` pixels. With the `colour` option it
+ * is a colour display to draw on, `scale` (default 1) times over in the
+ * window. Without it, it is a 1-bit display to `present` to, whose `width`
+ * must be a multiple of 8, shown `scale` (default 2) times over and, with
+ * `rotate`, turned for an upright monitor. A program that wants a game loop
+ * calls `run` instead.
  */
 export val open = fn(title:str, width:num, height:num, options:Options = {}):nil {
-    val rotate = if (options.rotate ?? false) { 1 } else { 0 }
-    checked(openRaw(title, width, height, rotate, options.scale ?? 2), "the display")
+    if (options.colour ?? false) {
+        checked(openGameRaw(title, width, height, options.scale ?? 1), "the display")
+    } else {
+        val rotate = if (options.rotate ?? false) { 1 } else { 0 }
+        checked(openRaw(title, width, height, rotate, options.scale ?? 2), "the display")
+    }
 }
 
 /**
@@ -163,4 +207,240 @@ export val stop = fn(name:str):nil {
  */
 export val close = fn():nil {
     closeRaw()
+}
+
+// The colour display. Colours are numbers such as 0xff8800, and positions are
+// pixels from the top left, or from where a camera puts them.
+
+/**
+ * How `run` opens the display: its size, the window's `title`, and how many
+ * times over the window shows it, as for pixel art.
+ */
+export type Config = {width: num, height: num, title: str|nil, scale: num|nil}
+
+/**
+ * Opens a colour display and runs a game until its window is closed or
+ * `update` returns nil. `load` runs once, with the display open, and returns
+ * the first state; `update` runs 60 times a second and returns the next; and
+ * `draw` runs once a frame and draws one. Headless, each frame has exactly one
+ * update, and the first sees the input script's frame 0.
+ */
+export val run = fn<S>(config:Config, load:fn():S, update:fn(S):S|nil, draw:fn(S):any|nil):nil {
+    open(config.title ?? "slug", config.width, config.height, {colour: true, scale: config.scale})
+    defer close()
+    val step = fn(state:S|nil):S|nil {
+        if (state != nil && tickRaw()) { recur(update(state)) } else { state }
+    }
+    val loop = fn(state:S|nil):nil {
+        val next = step(state)
+        if (next != nil) {
+            draw(next)
+            if (frame()) {
+                recur(next)
+            }
+        }
+    }
+    loop(load())
+}
+
+/**
+ * How a shape or text is drawn, each optional: `alpha` from 0, unseen, to
+ * 255; `add` to add its light to what is there, as for glows; `fill`, which
+ * `rect`, `circle` and `triangle` default to true; and a line's `thickness`.
+ */
+export type Style = {alpha: num|nil, add: bool|nil, fill: bool|nil, thickness: num|nil}
+
+/** Fills the whole picture. It otherwise stays from frame to frame. */
+export val clear = fn(colour = 0):nil {
+    checked(clearRaw(colour), "clear")
+}
+
+/** A rectangle whose top left corner is (`x`, `y`). */
+export val rect = fn(x:num, y:num, width:num, height:num, colour:num, style:Style = {}):nil {
+    checked(rectRaw(x, y, width, height, colour, style.alpha ?? 255, style.add ?? false, style.fill ?? true), "rect")
+}
+
+export val line = fn(x1:num, y1:num, x2:num, y2:num, colour:num, style:Style = {}):nil {
+    checked(lineRaw(x1, y1, x2, y2, style.thickness ?? 1, colour, style.alpha ?? 255, style.add ?? false), "line")
+}
+
+/** A circle centred on (`x`, `y`). */
+export val circle = fn(x:num, y:num, radius:num, colour:num, style:Style = {}):nil {
+    checked(circleRaw(x, y, radius, colour, style.alpha ?? 255, style.add ?? false, style.fill ?? true), "circle")
+}
+
+export val triangle = fn(x1:num, y1:num, x2:num, y2:num, x3:num, y3:num, colour:num, style:Style = {}):nil {
+    checked(
+        triangleRaw(x1, y1, x2, y2, x3, y3, colour, style.alpha ?? 255, style.add ?? false, style.fill ?? true),
+        "triangle",
+    )
+}
+
+/**
+ * Writes `message` with its top left corner at (`x`, `y`), in a pixel font 10
+ * pixels high, `scale` (default 1) times over.
+ */
+export val text = fn(x:num, y:num, message:str, colour:num, scale = 1, style:Style = {}):nil {
+    checked(textRaw(x, y, message, scale, colour, style.alpha ?? 255, style.add ?? false), "text")
+}
+
+/** How wide `text` writes `message`, in pixels. */
+export val textWidth = fn(message:str, scale = 1):num {
+    textWidthRaw(message, scale)
+}
+
+val made = fn(result:[num, Texture|nil], what:str):Texture {
+    val [status, handle] = result
+    checked(status, what)
+    match handle {
+        found:Texture => found
+        _ => fail("cannot make " + what)
+    }
+}
+
+/**
+ * The picture a PNG file holds, such as `texture(asset("ship.png"))`. `smooth`
+ * filters it when scaled or turned; without it, pixels stay sharp.
+ */
+export val texture = fn(data:bytes, smooth = false):Texture {
+    made(pngRaw(data, smooth), "a PNG image")
+}
+
+/** A texture of `width` by `height` pixels, four bytes each: red, green, blue, alpha. */
+export val pixels = fn(width:num, height:num, rgba:bytes, smooth = false):Texture {
+    made(pixelsRaw(width, height, rgba, smooth), "a texture")
+}
+
+/** An empty, transparent texture to draw `into`, then draw like any other. */
+export val target = fn(width:num, height:num, smooth = false):Texture {
+    made(targetRaw(width, height, smooth), "a target")
+}
+
+val hex = "0123456789abcdef"
+
+val byte = fn(value:num):bytes {
+    bytes.fromHex(hex[(value - value % 16) / 16] + hex[value % 16])
+}
+
+val dot = fn(mark:str, colours:map<str, num>):bytes {
+    if (mark == "." || mark == " ") {
+        0x"00000000"
+    } else {
+        val colour = colours[mark] ?? fail("picture has no colour for `" + mark + "`")
+        byte((colour - colour % 65536) / 65536) +
+        byte((colour % 65536 - colour % 256) / 256) +
+        byte(colour % 256) +
+        0x"ff"
+    }
+}
+
+/**
+ * A texture drawn in text: one string per row, a character per pixel, coloured
+ * by `colours`, where `.` and space are transparent.
+ */
+export val picture = fn(rows:list<str>, colours:map<str, num>):Texture {
+    if (len(rows) == 0) {
+        fail("a picture needs at least one row")
+    }
+    val wide = len(rows[0])
+    val across = fn(row:str, x:num, out:bytes):bytes {
+        if (x == wide) { out } else { recur(row, x + 1, out + dot(row[x], colours)) }
+    }
+    val down = fn(y:num, out:bytes):bytes {
+        if (y == len(rows)) {
+            out
+        } else if (len(rows[y]) != wide) {
+            fail("the rows of a picture are of one length")
+        } else {
+            recur(y + 1, out + across(rows[y], 0, 0x""))
+        }
+    }
+    pixels(wide, len(rows), down(0, 0x""))
+}
+
+export val width = fn(picture:Texture):num { widthRaw(picture) }
+
+export val height = fn(picture:Texture):num { heightRaw(picture) }
+
+/**
+ * How a texture is drawn, each optional: `angle` in degrees clockwise;
+ * `scale`, or `scaleX` and `scaleY`; `flipX` and `flipY` to mirror; `from`,
+ * the part `[x, y, width, height]` to draw, as from a sheet of frames; `tint`,
+ * a colour that multiplies the texture's; `alpha`; and `add`.
+ */
+export type Pose = {
+    angle: num|nil,
+    scale: num|nil,
+    scaleX: num|nil,
+    scaleY: num|nil,
+    flipX: bool|nil,
+    flipY: bool|nil,
+    from: list<num>|nil,
+    tint: num|nil,
+    alpha: num|nil,
+    add: bool|nil,
+}
+
+/** Draws `picture` with its centre at (`x`, `y`). */
+export val draw = fn(picture:Texture, x:num, y:num, pose:Pose = {}):nil {
+    val scale = pose.scale ?? 1
+    val scaleX = (pose.scaleX ?? scale) * (if (pose.flipX ?? false) { -1 } else { 1 })
+    val scaleY = (pose.scaleY ?? scale) * (if (pose.flipY ?? false) { -1 } else { 1 })
+    val from = pose.from ?? [0, 0, 0, 0]
+    checked(
+        drawRaw(
+            picture, x, y, pose.angle ?? 0, scaleX, scaleY,
+            from[0], from[1], from[2], from[3],
+            pose.tint ?? 0xffffff, pose.alpha ?? 255, pose.add ?? false,
+        ),
+        "draw",
+    )
+}
+
+/** Runs `body`, whose drawing goes into `picture`, a `target`. */
+export val into = fn(picture:Texture, body:fn():any|nil):nil {
+    checked(intoRaw(picture), "into")
+    defer screenRaw()
+    body()
+    nil
+}
+
+/** A camera, each optional but its place: `zoom`, and `angle` in degrees. */
+export type View = {x: num, y: num, zoom: num|nil, angle: num|nil}
+
+/**
+ * Runs `body` seen by a camera that has (`x`, `y`) at the middle of the
+ * picture, as to scroll, zoom or shake.
+ */
+export val camera = fn(view:View, body:fn():any|nil):nil {
+    checked(cameraRaw(view.x, view.y, view.zoom ?? 1, view.angle ?? 0), "camera")
+    defer cameraEndRaw()
+    body()
+    nil
+}
+
+/** Where the mouse is, `[x, y]`. Its buttons are keys, such as "mouse-left". */
+export val mouse = fn():list<num> {
+    [mouseXRaw(), mouseYRaw()]
+}
+
+/**
+ * This frame's drawing calls so far, one a line, for tests. Only a headless run
+ * records them; in a window it is empty.
+ */
+export val drawn = fn():str {
+    drawnRaw()
+}
+
+/** Loads a WAV file as the sound `name`, to `play`, `loop` or `effect`. */
+export val wav = fn(name:str, data:bytes):nil {
+    checked(wavRaw(name, data), name)
+}
+
+/** How an effect sounds: `volume` from 0 to 1, and `pitch`, where 1 is as made. */
+export type Mix = {volume: num|nil, pitch: num|nil}
+
+/** Plays a sound over any of it already playing, up to four at once. */
+export val effect = fn(name:str, mix:Mix = {}):nil {
+    checked(effectRaw(name, mix.volume ?? 1, mix.pitch ?? 1), name)
 }
