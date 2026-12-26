@@ -12,10 +12,18 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cc=${CC:-cc}
-flags="-O2 -fPIC -w -DPLATFORM_DESKTOP_GLFW -DGRAPHICS_API_OPENGL_33 -I$src -I$src/external/glfw/include"
+ar=${AR:-ar}
+flags="-O2 -w -DPLATFORM_DESKTOP_GLFW -DGRAPHICS_API_OPENGL_33 -I$src -I$src/external/glfw/include"
 case "$platform" in
-  macos-*) glfw_flags="-x objective-c" ;;
-  linux-*) flags="$flags -D_GNU_SOURCE -D_GLFW_X11"; glfw_flags="" ;;
+  macos-*) flags="$flags -fPIC"; glfw_flags="-x objective-c" ;;
+  linux-*) flags="$flags -fPIC -D_GNU_SOURCE -D_GLFW_X11"; glfw_flags="" ;;
+  windows-*)
+    # The compiler `slug stage` uses there, and LLVM's archiver beside it.
+    cc=${CC:-clang}
+    ar=${AR:-llvm-ar}
+    flags="$flags -D_GLFW_WIN32 -D_CRT_SECURE_NO_WARNINGS"
+    glfw_flags=""
+    ;;
   *)
     echo "build-raylib.sh: unsupported platform $platform" >&2
     exit 1
@@ -31,4 +39,4 @@ done
 
 mkdir -p "$(dirname "$output")"
 rm -f "$output"
-ar rcs "$output" "$work"/*.o
+"$ar" rcs "$output" "$work"/*.o

@@ -215,7 +215,7 @@ int32_t slug_arcade_open(const char *title, int32_t width, int32_t height, int32
         }
         const char *sounds = getenv("SLUG_ARCADE_SOUNDS");
         if (sounds != NULL && sounds[0] != '\0') {
-            arcade.sound_log = fopen(sounds, "w");
+            arcade.sound_log = fopen(sounds, "wb");
         }
         const char *hashes = getenv("SLUG_ARCADE_HASHES");
         if (hashes != NULL && hashes[0] != '\0') {

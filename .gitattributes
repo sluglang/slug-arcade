@@ -1,0 +1,2 @@
+# The scripts run under sh, and the tests compare bytes: no CRLF on Windows.
+* text=auto eol=lf
