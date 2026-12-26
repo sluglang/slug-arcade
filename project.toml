@@ -1,6 +1,8 @@
 name = "slug-arcade"
-version = "0.1.0"
+version = "0.11.3"
 
 [dependencies.slug-core]
 url = "https://github.com/sluglang/slug-rs/releases/download/v0.11.2/slug-core-0.11.2.clutch"
 sha256 = "bc09e6da0e3f20d9d9841bb5207c7a83b110d3759aff810df55a39591080e3dc"
+
+[dependencies.slug-arcade]

@@ -1,5 +1,55 @@
-val greeting = import("greeting")
+val arcade = import("slug.arcade")
+
+// A square that the arrow keys move. Escape or closing the window ends it.
+val width = 128
+val height = 96
+
+val row = fn(x:num, inside:bool):bytes {
+    val column = fn(i:num, bits:bytes):bytes {
+        if (i == width / 8) {
+            bits
+        } else if (inside && i == x) {
+            recur(i + 1, bits + 0x"ff")
+        } else {
+            recur(i + 1, bits + 0x"00")
+        }
+    }
+    column(0, 0x"")
+}
+
+val picture = fn(x:num, y:num):bytes {
+    val line = fn(i:num, bits:bytes):bytes {
+        if (i == height) {
+            bits
+        } else {
+            recur(i + 1, bits + row(x, i >= y && i < y + 8))
+        }
+    }
+    line(0, 0x"")
+}
+
+val moved = fn(at:num, less:str, more:str, step:num, limit:num):num {
+    if (arcade.down(less) && at > 0) {
+        at - step
+    } else if (arcade.down(more) && at < limit) {
+        at + step
+    } else {
+        at
+    }
+}
+
+val play = fn(x:num, y:num):nil {
+    arcade.present(picture(x, y))
+    if (arcade.frame()) {
+        recur(
+            moved(x, "left", "right", 1, width / 8 - 1),
+            moved(y, "up", "down", 1, height - 8),
+        )
+    }
+}
 
 val main = fn() {
-    println(greeting.greet("Slug"))
+    arcade.open("slug-arcade", width, height, {scale: 4})
+    play(7, 44)
+    arcade.close()
 }

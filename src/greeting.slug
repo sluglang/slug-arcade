@@ -1,4 +1,0 @@
-@testWith(["Slug"], "Hello, Slug!")
-export val greet = fn(name:str):str {
-    "Hello, $name!"
-}

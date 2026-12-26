@@ -3,7 +3,7 @@
 A 1-bit arcade display, keyboard input, sound, and a 60 Hz frame clock, on
 macOS and Linux.
 
-[Source](https://github.com/sluglang/slug-rs/blob/master/clutch/slug-arcade.clutch/modules/arcade.slug).
+[Source](https://github.com/sluglang/slug-arcade/blob/master/clutch/slug-arcade.clutch/modules/arcade.slug).
 
 A program opens the display once, then repeats: read input, update its
 state, `present` a frame of bits, and call `frame`, which shows the frame

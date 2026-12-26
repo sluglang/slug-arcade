@@ -1,5 +1,29 @@
-val runner = import("slug.test.runner")
+// Run by scripts/test.sh, which sets the headless input and compares what
+// the run writes.
+val arcade = import("slug.arcade")
+val test = import("slug.test")
 
-val main = fn():num {
-    runner.run(["greeting"], fn(name:str):list { describe(name) })
+val main = fn() {
+    arcade.open("test", 16, 4)
+    arcade.sound("beep", 0x"80ff0080")
+    test.assertEqual(arcade.frameCount(), 0)
+
+    test.assertEqual(arcade.down("left"), false)
+
+    test.assertEqual(arcade.frame(), true)
+    test.assertEqual(arcade.down("left"), true)
+    test.assertEqual(arcade.pressed("left"), true)
+    test.assertEqual(arcade.pressed("a"), true)
+
+    arcade.present(0x"0102030405060708")
+    arcade.play("beep")
+    test.assertEqual(arcade.frame(), true)
+    test.assertEqual(arcade.down("left"), true)
+    test.assertEqual(arcade.pressed("left"), false)
+    test.assertEqual(arcade.down("a"), false)
+
+    test.assertEqual(arcade.frame(), true)
+    test.assertEqual(arcade.frame(), false)
+    arcade.close()
+    println("headless checks passed")
 }
