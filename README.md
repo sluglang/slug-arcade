@@ -5,7 +5,7 @@ A 1-bit arcade display, keyboard input, sound, and a 60 Hz frame clock for
 in [`clutch/slug-arcade.clutch`](clutch/slug-arcade.clutch), and its
 [documentation](clutch/slug-arcade.clutch/docs/README.md) describes the module.
 
-It needs Slug 0.11.3 or later and a C compiler. On Linux it also needs the X11
+It needs Slug 0.11.2 or later and a C compiler. On Linux it also needs the X11
 and OpenGL development packages (on Debian and Ubuntu: `libx11-dev
 libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl-dev`).
 

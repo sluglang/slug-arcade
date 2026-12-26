@@ -11,20 +11,20 @@ failures before changing the environment.
 
 ## Project details
 
-Fill in these details when adopting this template:
-
-- Purpose and expected behavior:
-- Supported Slug revision and runner path (`<home>/bin/slug` for a release
-  installation, `$SLUG_HOME/target/release/slug` for a source checkout):
-- Required clutches and platform dependencies:
-- Source modules and their responsibilities:
-- Run command:
-- Test command:
-- Required configuration and sample values:
-
-For the conventional layout, start with `slug src/main.slug` and
-`slug tests/all.slug`, writing the runner's path for `slug`; replace these if
-this application uses other entries.
+- Purpose and expected behavior: the `slug.arcade` clutch, a 1-bit display,
+  keyboard input, sound, and a 60 Hz frame clock, on macOS and Linux.
+- Supported Slug revision and runner path: release 0.11.2 or later,
+  `<home>/bin/slug`.
+- Required clutches and platform dependencies: `slug-core`; a C compiler, and
+  on Linux the X11 and OpenGL development packages (see `README.md`).
+- Source modules and their responsibilities: the module is
+  `clutch/slug-arcade.clutch/modules/arcade.slug` over
+  `native/source/arcade.c`; `src/main.slug` is a small demo.
+- Run command: `slug .` (opens a window).
+- Test command: `sh scripts/test.sh`, with `SLUG` naming the runner. It stages
+  the clutch and runs headless. Do not run `tests/all.slug` by itself: without
+  the headless variables it opens a window and fails.
+- Required configuration and sample values: none.
 
 ## Working rules
 
