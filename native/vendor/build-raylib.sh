@@ -22,7 +22,7 @@ case "$platform" in
     ;;
 esac
 
-for unit in rcore rshapes rtextures rtext utils raudio; do
+for unit in rcore rshapes rtextures rtext raudio; do
   # shellcheck disable=SC2086
   "$cc" $flags -c "$src/$unit.c" -o "$work/$unit.o"
 done
