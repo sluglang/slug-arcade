@@ -52,7 +52,7 @@ jobs:
           cd "$(cygpath -u "$RUNNER_TEMP")"
           curl -fsSLO --retry 3 "https://github.com/sluglang/slug-rs/releases/download/v$SLUG_VERSION/$name.zip"
           echo "${{ matrix.sha256 }}  $name.zip" | sha256sum -c
-          unzip -q "$name.zip"
+          7z x -y "$name.zip" > /dev/null
           cygpath -w "$PWD/$name/bin" >> "$GITHUB_PATH"
       - run: sh scripts/test.sh
       - run: tar -cf "native-${{ matrix.platform }}.tar" "native/${{ matrix.platform }}"
