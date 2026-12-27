@@ -11,7 +11,8 @@ The first release from this repository.
 - Added a 2D game library: `run`, a colour display, textures and render
   targets, a camera, shapes, text, mouse input, WAV sounds and overlapping
   effects, and a headless record of draw calls. The 1-bit calls are unchanged.
-- Added Windows on x86_64.
+- Added Windows on x86_64. It builds and passes the headless tests; a window has
+  not yet been opened on a Windows machine.
 - raylib is now 6.2 (from 5.5). The module is unchanged.
 - Built for Linux on x86_64 and arm64 and for macOS on Apple silicon. Intel
   macOS is dropped: Slug has no release for it.
