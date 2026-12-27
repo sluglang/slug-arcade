@@ -1,55 +1,95 @@
 val arcade = import("slug.arcade")
+val {map, range, each} = import("slug.std")
 
-// A square that the arrow keys move. Escape or closing the window ends it.
-val width = 128
-val height = 96
+// A ship the arrow keys or WASD steer through drifting stars. Space fires a
+// pulse, a click moves the ship to the mouse, and Escape ends it.
+val width = 640
+val height = 360
 
-val row = fn(x:num, inside:bool):bytes {
-    val column = fn(i:num, bits:bytes):bytes {
-        if (i == width / 8) {
-            bits
-        } else if (inside && i == x) {
-            recur(i + 1, bits + 0x"ff")
-        } else {
-            recur(i + 1, bits + 0x"00")
-        }
-    }
-    column(0, 0x"")
+val wrap = fn(value:num, limit:num):num { (value % limit + limit) % limit }
+
+val held = fn(a:str, b:str):bool { arcade.down(a) || arcade.down(b) }
+
+type Star = {x: num, y: num, speed: num}
+type State = {
+    ship: arcade.Texture,
+    planet: arcade.Texture,
+    stars: list<Star>,
+    x: num,
+    y: num,
+    pulse: num,
+    ticks: num,
 }
 
-val picture = fn(x:num, y:num):bytes {
-    val line = fn(i:num, bits:bytes):bytes {
-        if (i == height) {
-            bits
-        } else {
-            recur(i + 1, bits + row(x, i >= y && i < y + 8))
-        }
+val load = fn():State {
+    val ship = arcade.picture(
+        [
+            "...##...",
+            "..#++#..",
+            "..#++#..",
+            ".######.",
+            "########",
+            "##.##.##",
+            "#..##..#",
+        ],
+        {"#": 0xd8e0ff, "+": 0x40c0ff},
+    )
+    // Drawn once into a target, then drawn each frame like any texture.
+    val planet = arcade.target(128, 128)
+    arcade.into(planet, fn() {
+        arcade.circle(64, 64, 60, 0x2a3a78)
+        arcade.circle(48, 48, 36, 0x3a52a0, {alpha: 160})
+        arcade.circle(40, 40, 14, 0x6c88d8, {alpha: 160})
+    })
+    {
+        ship: ship,
+        planet: planet,
+        stars: range(0, 120) /> map(fn(i:num) {
+            {x: i * 137 % width, y: i * 71 % height, speed: 1 + i % 3}
+        }),
+        x: 320,
+        y: 260,
+        pulse: 0,
+        ticks: 0,
     }
-    line(0, 0x"")
 }
 
-val moved = fn(at:num, less:str, more:str, step:num, limit:num):num {
-    if (arcade.down(less) && at > 0) {
-        at - step
-    } else if (arcade.down(more) && at < limit) {
-        at + step
+val update = fn(game:State):State|nil {
+    if (arcade.pressed("escape")) {
+        nil
     } else {
-        at
+        val dx = (if (held("right", "d")) { 4 } else { 0 }) - (if (held("left", "a")) { 4 } else { 0 })
+        val dy = (if (held("down", "s")) { 4 } else { 0 }) - (if (held("up", "w")) { 4 } else { 0 })
+        val to = if (arcade.pressed("mouse-left")) { arcade.mouse() } else { [game.x + dx, game.y + dy] }
+        game + {
+            x: wrap(to[0], width),
+            y: wrap(to[1], height),
+            pulse: if (arcade.pressed("space")) { 30 } else if (game.pulse > 0) { game.pulse - 1 } else { 0 },
+            ticks: game.ticks + 1,
+            stars: game.stars /> map(fn(s) { s + {y: wrap(s.y + s.speed, height)} }),
+        }
     }
 }
 
-val play = fn(x:num, y:num):nil {
-    arcade.present(picture(x, y))
-    if (arcade.frame()) {
-        recur(
-            moved(x, "left", "right", 1, width / 8 - 1),
-            moved(y, "up", "down", 1, height - 8),
-        )
-    }
+val draw = fn(game:State) {
+    arcade.clear(0x0a0c18)
+    // A pulse shakes the view for as long as it lasts.
+    val shake = if (game.pulse % 4 < 2) { game.pulse / 6 } else { 0 - game.pulse / 6 }
+    arcade.camera({x: width / 2 + shake, y: height / 2}, fn() {
+        arcade.draw(game.planet, 500, 90)
+        game.stars /> each(fn(s) {
+            arcade.rect(s.x, s.y, s.speed, s.speed, 0xffffff, {alpha: 60 * s.speed})
+        })
+        if (game.pulse > 0) {
+            arcade.circle(game.x, game.y, 120 - game.pulse * 3, 0x40c0ff, {fill: false, add: true})
+        }
+        arcade.circle(game.x, game.y + 18, 10, 0xff8020, {alpha: 90 + game.ticks % 3 * 40, add: true})
+        arcade.draw(game.ship, game.x, game.y, {scale: 5})
+    })
+    arcade.text(8, 8, "slug.arcade", 0xffffff, 2)
+    arcade.text(8, 34, "arrows or WASD, space, click, escape", 0x8890b0)
 }
 
 val main = fn() {
-    arcade.open("slug-arcade", width, height, {scale: 4})
-    play(7, 44)
-    arcade.close()
+    arcade.run({width: width, height: height, title: "slug-arcade", scale: 2}, load, update, draw)
 }

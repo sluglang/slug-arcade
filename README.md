@@ -1,7 +1,8 @@
 # slug-arcade
 
-A 1-bit arcade display, keyboard input, sound, and a 60 Hz frame clock for
-[Slug](https://github.com/sluglang/slug-rs), on macOS, Linux and Windows. The module is
+A 2D game library on raylib for [Slug](https://github.com/sluglang/slug-rs),
+on macOS, Linux and Windows: a colour display, textures, a camera, keyboard,
+mouse, sound and a 60 Hz game loop, and a 1-bit arcade display. The module is
 [`src/slug/arcade.slug`](src/slug/arcade.slug), and its
 [documentation](docs/clutch/README.md) describes it.
 
@@ -14,7 +15,7 @@ libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl-dev`).
 
 ```sh
 slug stage .                                 # build the native library
-slug .                                       # move a square with the arrows
+slug .                                       # fly the demo ship
 sh scripts/test.sh                           # headless checks
 mkdir -p dist && slug pack . dist   # make an archive
 ```

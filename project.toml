@@ -9,8 +9,8 @@ sha256 = "bc09e6da0e3f20d9d9841bb5207c7a83b110d3759aff810df55a39591080e3dc"
 # native/stage-prerequisites.sh when the project is staged.
 [native]
 profile = "core"
-headers = ["native/source/slug_arcade.h"]
-sources = ["native/source/arcade.c"]
+headers = ["native/source/slug_arcade.h", "native/source/internal.h", "native/vendor/raylib/src/raylib.h"]
+sources = ["native/source/arcade.c", "native/source/game.c"]
 
 [native.link_args]
 "macos-aarch64" = ["native/macos-aarch64/libraylib.a", "-Wl,-framework,Cocoa", "-Wl,-framework,QuartzCore", "-Wl,-framework,IOKit", "-Wl,-framework,CoreVideo", "-Wl,-framework,OpenGL", "-Wl,-framework,CoreAudio", "-Wl,-framework,AudioToolbox"]
@@ -24,6 +24,10 @@ sources = ["native/source/arcade.c"]
 "linux-x86_64" = "native/linux-x86_64/libslug_arcade.so"
 "windows-x86_64" = "native/windows-x86_64/slug_arcade.dll"
 
+[native.resources."slug.arcade".Texture]
+type = "slug_game_texture"
+release = { symbol = "slug_game_release", signature = "(handle<Texture> texture) -> void" }
+
 [native.functions."slug.arcade"]
 openRaw = { symbol = "slug_arcade_open", signature = "(cstr title, i32 width, i32 height, i32 rotate, i32 scale) -> i32" }
 overlayRaw = { symbol = "slug_arcade_overlay", signature = "(i32 x, i32 y, i32 width, i32 height, u32 rgb) -> i32" }
@@ -36,3 +40,27 @@ screenshotRaw = { symbol = "slug_arcade_screenshot", signature = "(cstr path, i3
 soundRaw = { symbol = "slug_arcade_sound", signature = "(cstr name, bytes samples, i32 rate) -> i32" }
 playRaw = { symbol = "slug_arcade_play", signature = "(cstr name, i32 mode) -> i32" }
 closeRaw = { symbol = "slug_arcade_close", signature = "() -> void" }
+wavRaw = { symbol = "slug_arcade_wav", signature = "(cstr name, bytes data) -> i32" }
+effectRaw = { symbol = "slug_arcade_effect", signature = "(cstr name, f64 volume, f64 pitch) -> i32" }
+openGameRaw = { symbol = "slug_game_open", signature = "(cstr title, i32 width, i32 height, i32 scale) -> i32" }
+tickRaw = { symbol = "slug_game_tick", signature = "() -> bool" }
+clearRaw = { symbol = "slug_game_clear", signature = "(u32 rgb) -> i32" }
+rectRaw = { symbol = "slug_game_rect", signature = "(f64 x, f64 y, f64 width, f64 height, u32 rgb, i32 alpha, bool add, bool fill) -> i32" }
+lineRaw = { symbol = "slug_game_line", signature = "(f64 x1, f64 y1, f64 x2, f64 y2, f64 thickness, u32 rgb, i32 alpha, bool add) -> i32" }
+circleRaw = { symbol = "slug_game_circle", signature = "(f64 x, f64 y, f64 radius, u32 rgb, i32 alpha, bool add, bool fill) -> i32" }
+triangleRaw = { symbol = "slug_game_triangle", signature = "(f64 x1, f64 y1, f64 x2, f64 y2, f64 x3, f64 y3, u32 rgb, i32 alpha, bool add, bool fill) -> i32" }
+textRaw = { symbol = "slug_game_text", signature = "(f64 x, f64 y, cstr text, i32 scale, u32 rgb, i32 alpha, bool add) -> i32" }
+textWidthRaw = { symbol = "slug_game_text_width", signature = "(cstr text, i32 scale) -> i64" }
+pngRaw = { symbol = "slug_game_png", signature = "(bytes data, bool smooth, out handle<Texture> texture) -> i32" }
+pixelsRaw = { symbol = "slug_game_pixels", signature = "(i32 width, i32 height, bytes rgba, bool smooth, out handle<Texture> texture) -> i32" }
+targetRaw = { symbol = "slug_game_target", signature = "(i32 width, i32 height, bool smooth, out handle<Texture> texture) -> i32" }
+widthRaw = { symbol = "slug_game_width", signature = "(handle<Texture> texture) -> i64" }
+heightRaw = { symbol = "slug_game_height", signature = "(handle<Texture> texture) -> i64" }
+drawRaw = { symbol = "slug_game_draw", signature = "(handle<Texture> texture, f64 x, f64 y, f64 angle, f64 scaleX, f64 scaleY, i32 fromX, i32 fromY, i32 width, i32 height, u32 tint, i32 alpha, bool add) -> i32" }
+intoRaw = { symbol = "slug_game_into", signature = "(handle<Texture> target) -> i32" }
+screenRaw = { symbol = "slug_game_screen", signature = "() -> i32" }
+cameraRaw = { symbol = "slug_game_camera", signature = "(f64 x, f64 y, f64 zoom, f64 angle) -> i32" }
+cameraEndRaw = { symbol = "slug_game_camera_end", signature = "() -> i32" }
+mouseXRaw = { symbol = "slug_game_mouse_x", signature = "() -> f64" }
+mouseYRaw = { symbol = "slug_game_mouse_y", signature = "() -> f64" }
+drawnRaw = { symbol = "slug_game_drawn", signature = "() -> cstr" }

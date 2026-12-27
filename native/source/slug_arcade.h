@@ -14,6 +14,15 @@
 #define SLUG_ARCADE_WRITE_FAILED 5
 #define SLUG_ARCADE_NO_WINDOW 6
 #define SLUG_ARCADE_UNKNOWN_SOUND 7
+/* A colour call on a 1-bit display, or a 1-bit call on a colour one. */
+#define SLUG_ARCADE_WRONG_MODE 8
+#define SLUG_ARCADE_BAD_IMAGE 9
+#define SLUG_ARCADE_NEEDS_WINDOW 10
+/* A target or camera begun inside one, or one ended that was not begun. */
+#define SLUG_ARCADE_NESTED 11
+/* A texture from a display that has since been closed, or too many. */
+#define SLUG_ARCADE_BAD_TEXTURE 12
+#define SLUG_ARCADE_BAD_SOUND 13
 
 /* Opens the display for 1-bit frames of `width` by `height` pixels. With
  * `rotate` 1 a frame is shown turned 90 degrees counter-clockwise, as on an
@@ -52,6 +61,64 @@ int32_t slug_arcade_sound(const char *name, const uint8_t *samples, size_t lengt
 /* Plays a sound once from its start (`mode` 0), plays it repeatedly (1), or
  * stops it (2). Headless runs log each call to SLUG_ARCADE_SOUNDS. */
 int32_t slug_arcade_play(const char *name, int32_t mode);
+
+/* Sounds from a WAV file, and one that may overlap itself. `volume` is 0 to
+ * 1 and `pitch` 0.1 to 10. */
+int32_t slug_arcade_wav(const char *name, const uint8_t *data, size_t length);
+int32_t slug_arcade_effect(const char *name, double volume, double pitch);
+
+/* The colour display, up to 4096 pixels a side. Drawing goes to an offscreen
+ * picture that each frame shows, `scale` times over; it stays until drawn
+ * over. Colours are 0xRRGGBB, `alpha` is 0 to 255, and `add` adds light
+ * rather than mixing. A headless run draws nothing, and records each call. */
+typedef struct slug_game_texture slug_game_texture;
+
+int32_t slug_game_open(const char *title, int32_t width, int32_t height, int32_t scale);
+/* Whether an update is due, at 60 a second; when it is, what `pressed`
+ * reports is what was pressed since the last. A headless run has one a frame. */
+bool slug_game_tick(void);
+
+int32_t slug_game_clear(uint32_t rgb);
+int32_t slug_game_rect(double x, double y, double width, double height, uint32_t rgb,
+                       int32_t alpha, bool add, bool fill);
+int32_t slug_game_line(double x1, double y1, double x2, double y2, double thickness,
+                       uint32_t rgb, int32_t alpha, bool add);
+int32_t slug_game_circle(double x, double y, double radius, uint32_t rgb, int32_t alpha,
+                         bool add, bool fill);
+int32_t slug_game_triangle(double x1, double y1, double x2, double y2, double x3, double y3,
+                           uint32_t rgb, int32_t alpha, bool add, bool fill);
+int32_t slug_game_text(double x, double y, const char *text, int32_t scale, uint32_t rgb,
+                       int32_t alpha, bool add);
+int64_t slug_game_text_width(const char *text, int32_t scale);
+
+/* Textures: from a PNG file, from rows of RGBA pixels, or empty to draw
+ * into. `smooth` filters one that is scaled or turned. */
+int32_t slug_game_png(const uint8_t *data, size_t length, bool smooth, slug_game_texture **out);
+int32_t slug_game_pixels(int32_t width, int32_t height, const uint8_t *rgba, size_t length,
+                         bool smooth, slug_game_texture **out);
+int32_t slug_game_target(int32_t width, int32_t height, bool smooth, slug_game_texture **out);
+int64_t slug_game_width(slug_game_texture *texture);
+int64_t slug_game_height(slug_game_texture *texture);
+void slug_game_release(slug_game_texture *texture);
+/* The part of a texture at (`from_x`, `from_y`), all of it when `width` and
+ * `height` are 0, centred on (`x`, `y`), turned `angle` degrees clockwise and
+ * scaled; a negative scale mirrors. */
+int32_t slug_game_draw(slug_game_texture *texture, double x, double y, double angle,
+                       double scale_x, double scale_y, int32_t from_x, int32_t from_y,
+                       int32_t width, int32_t height, uint32_t tint, int32_t alpha, bool add);
+
+/* Draws into a target until `slug_game_screen`. */
+int32_t slug_game_into(slug_game_texture *target);
+int32_t slug_game_screen(void);
+/* Puts (`x`, `y`) at the middle of the picture until `slug_game_camera_end`. */
+int32_t slug_game_camera(double x, double y, double zoom, double angle);
+int32_t slug_game_camera_end(void);
+
+double slug_game_mouse_x(void);
+double slug_game_mouse_y(void);
+/* This frame's calls so far, in a headless run; empty in a window. */
+const char *slug_game_drawn(void);
+int32_t slug_game_screenshot(const char *path, int32_t scale);
 
 /* Closes the display. Closing twice is harmless. */
 void slug_arcade_close(void);

@@ -5,6 +5,9 @@
 - Moved `slug-arcade` here from slug-rs, with its history. The module is
   unchanged; its version is 0.11.3. It is a project with its native code at the
   root.
+- Added a 2D game library: `run`, a colour display, textures and render
+  targets, a camera, shapes, text, mouse input, WAV sounds and overlapping
+  effects, and a headless record of draw calls. The 1-bit calls are unchanged.
 - Added Windows on x86_64.
 - raylib is now 6.2 (from 5.5). The module is unchanged.
 - Built for Linux on x86_64 and arm64 and for macOS on Apple silicon. Intel

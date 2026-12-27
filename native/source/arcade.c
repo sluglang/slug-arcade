@@ -1,73 +1,10 @@
-#include "native/source/slug_arcade.h"
+#include "native/source/internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "native/vendor/raylib/src/raylib.h"
-
-#define MAX_OVERLAYS 16
-#define MAX_KEYS 8
-#define MAX_EVENTS 65536
-#define MAX_SOUNDS 32
-#define MAX_SOUND_NAME 32
-/* Without an input script, a headless run ends after this many frames. */
-#define UNSCRIPTED_FRAMES 600
-
-typedef struct {
-    int32_t x, y, width, height;
-    Color color;
-} overlay;
-
-/* A named sound. `loaded` is set once raylib holds its samples. */
-typedef struct {
-    char name[MAX_SOUND_NAME];
-    Sound sound;
-    bool loaded;
-    bool looping;
-} named_sound;
-
-/* One script line: from `frame` on, `keys` are held (headless mode). */
-typedef struct {
-    int64_t frame;
-    int key_count;
-    int keys[MAX_KEYS];
-} input_event;
-
-/* A `dump` or `shot` script line. */
-typedef struct {
-    int64_t frame;
-    bool png;
-} capture;
-
-static struct {
-    bool open;
-    bool headless;
-    int32_t width, height, rotate, scale;
-    int32_t shown_width, shown_height;
-    uint8_t *bits;
-    size_t bits_length;
-    Color *pixels;
-    Texture2D texture;
-    overlay overlays[MAX_OVERLAYS];
-    int overlay_count;
-    int64_t frames;
-    /* Headless input and captures. */
-    input_event events[MAX_EVENTS];
-    int event_count;
-    capture captures[MAX_EVENTS];
-    int capture_count;
-    int64_t end_frame;
-    const char *out_dir;
-    FILE *record;
-    FILE *hashes;
-    FILE *sound_log;
-    bool audio;
-    named_sound sounds[MAX_SOUNDS];
-    int sound_count;
-    bool held[512];
-    bool previous[512];
-} arcade;
+arcade_state arcade;
 
 static const struct {
     const char *name;
@@ -85,6 +22,9 @@ static const struct {
     {"z", KEY_Z}, {"0", KEY_ZERO}, {"1", KEY_ONE}, {"2", KEY_TWO},
     {"3", KEY_THREE}, {"4", KEY_FOUR}, {"5", KEY_FIVE}, {"6", KEY_SIX},
     {"7", KEY_SEVEN}, {"8", KEY_EIGHT}, {"9", KEY_NINE},
+    {"mouse-left", MOUSE_CODE + MOUSE_BUTTON_LEFT},
+    {"mouse-right", MOUSE_CODE + MOUSE_BUTTON_RIGHT},
+    {"mouse-middle", MOUSE_CODE + MOUSE_BUTTON_MIDDLE},
 };
 
 static int key_code(const char *name, size_t length) {
@@ -147,8 +87,17 @@ static bool read_script(const char *path) {
         input_event *event = &arcade.events[arcade.event_count++];
         event->frame = frame;
         event->key_count = 0;
+        event->moves_mouse = false;
         for (char *key = strtok(NULL, " \t\r\n"); key != NULL; key = strtok(NULL, " \t\r\n")) {
             if (strcmp(key, "-") == 0) {
+                continue;
+            }
+            if (strncmp(key, "mouse:", 6) == 0) {
+                if (sscanf(key + 6, "%d,%d", &event->mouse_x, &event->mouse_y) != 2) {
+                    ok = false;
+                    break;
+                }
+                event->moves_mouse = true;
                 continue;
             }
             int code = key_code(key, strlen(key));
@@ -164,18 +113,51 @@ static bool read_script(const char *path) {
 }
 
 /* Sets the held keys for the current frame from the script. */
-static void apply_script(void) {
+void slug_arcade_apply_script(void) {
     memcpy(arcade.previous, arcade.held, sizeof arcade.held);
     memset(arcade.held, 0, sizeof arcade.held);
     const input_event *current = NULL;
     for (int i = 0; i < arcade.event_count && arcade.events[i].frame <= arcade.frames; i++) {
         current = &arcade.events[i];
+        /* The mouse stays where a line last put it. */
+        if (current->moves_mouse) {
+            arcade.mouse_x = current->mouse_x;
+            arcade.mouse_y = current->mouse_y;
+        }
     }
     if (current != NULL) {
         for (int i = 0; i < current->key_count; i++) {
             arcade.held[current->keys[i]] = true;
         }
     }
+}
+
+int32_t slug_arcade_headless_open(const char *script) {
+    arcade.headless = true;
+    const char *out = getenv("SLUG_ARCADE_OUT");
+    arcade.out_dir = out != NULL && out[0] != '\0' ? out : ".";
+    const char *record = getenv("SLUG_ARCADE_RECORD");
+    if (record != NULL && record[0] != '\0') {
+        arcade.record = fopen(record, "wb");
+    }
+    const char *sounds = getenv("SLUG_ARCADE_SOUNDS");
+    if (sounds != NULL && sounds[0] != '\0') {
+        arcade.sound_log = fopen(sounds, "wb");
+    }
+    const char *hashes = getenv("SLUG_ARCADE_HASHES");
+    if (hashes != NULL && hashes[0] != '\0') {
+        arcade.hashes = fopen(hashes, "wb");
+    }
+    if (!read_script(script)) {
+        return SLUG_ARCADE_BAD_SCRIPT;
+    }
+    for (int i = 0; arcade.colour && i < arcade.capture_count; i++) {
+        if (arcade.captures[i].png) {
+            return SLUG_ARCADE_BAD_SCRIPT; /* No pixels without a window. */
+        }
+    }
+    slug_arcade_apply_script();
+    return SLUG_ARCADE_OK;
 }
 
 int32_t slug_arcade_open(const char *title, int32_t width, int32_t height, int32_t rotate,
@@ -206,27 +188,12 @@ int32_t slug_arcade_open(const char *title, int32_t width, int32_t height, int32
     SetTraceLogLevel(LOG_WARNING);
     const char *script = getenv("SLUG_ARCADE_HEADLESS");
     if (script != NULL) {
-        arcade.headless = true;
-        const char *out = getenv("SLUG_ARCADE_OUT");
-        arcade.out_dir = out != NULL && out[0] != '\0' ? out : ".";
-        const char *record = getenv("SLUG_ARCADE_RECORD");
-        if (record != NULL && record[0] != '\0') {
-            arcade.record = fopen(record, "wb");
-        }
-        const char *sounds = getenv("SLUG_ARCADE_SOUNDS");
-        if (sounds != NULL && sounds[0] != '\0') {
-            arcade.sound_log = fopen(sounds, "wb");
-        }
-        const char *hashes = getenv("SLUG_ARCADE_HASHES");
-        if (hashes != NULL && hashes[0] != '\0') {
-            arcade.hashes = fopen(hashes, "wb");
-        }
-        if (!read_script(script)) {
+        int32_t status = slug_arcade_headless_open(script);
+        if (status != SLUG_ARCADE_OK) {
             free(arcade.bits);
             free(arcade.pixels);
-            return SLUG_ARCADE_BAD_SCRIPT;
+            return status;
         }
-        apply_script();
     } else {
         InitWindow(arcade.shown_width * scale, arcade.shown_height * scale, title);
         if (!IsWindowReady()) {
@@ -250,6 +217,9 @@ int32_t slug_arcade_overlay(int32_t x, int32_t y, int32_t width, int32_t height,
     if (!arcade.open) {
         return SLUG_ARCADE_NOT_OPEN;
     }
+    if (arcade.colour) {
+        return SLUG_ARCADE_WRONG_MODE;
+    }
     if (arcade.overlay_count == MAX_OVERLAYS || width < 0 || height < 0) {
         return SLUG_ARCADE_BAD_SIZE;
     }
@@ -262,6 +232,9 @@ int32_t slug_arcade_overlay(int32_t x, int32_t y, int32_t width, int32_t height,
 int32_t slug_arcade_present(const uint8_t *bits, size_t length) {
     if (!arcade.open) {
         return SLUG_ARCADE_NOT_OPEN;
+    }
+    if (arcade.colour) {
+        return SLUG_ARCADE_WRONG_MODE;
     }
     if (length != arcade.bits_length) {
         return SLUG_ARCADE_BAD_SIZE;
@@ -327,9 +300,21 @@ static void write_captures(void) {
     }
 }
 
+void slug_arcade_loop_sounds(void) {
+    for (int i = 0; i < arcade.sound_count; i++) {
+        named_sound *named = &arcade.sounds[i];
+        if (arcade.audio && named->loaded && named->looping && !IsSoundPlaying(named->sound)) {
+            PlaySound(named->sound);
+        }
+    }
+}
+
 bool slug_arcade_frame(void) {
     if (!arcade.open) {
         return false;
+    }
+    if (arcade.colour) {
+        return slug_game_frame();
     }
     if (arcade.headless) {
         write_captures();
@@ -349,15 +334,10 @@ bool slug_arcade_frame(void) {
             fwrite(out, 1, sizeof out, arcade.hashes);
         }
         arcade.frames++;
-        apply_script();
+        slug_arcade_apply_script();
         return arcade.end_frame < 0 || arcade.frames < arcade.end_frame;
     }
-    for (int i = 0; i < arcade.sound_count; i++) {
-        named_sound *named = &arcade.sounds[i];
-        if (arcade.audio && named->loaded && named->looping && !IsSoundPlaying(named->sound)) {
-            PlaySound(named->sound);
-        }
-    }
+    slug_arcade_loop_sounds();
     render();
     UpdateTexture(arcade.texture, arcade.pixels);
     BeginDrawing();
@@ -381,7 +361,10 @@ bool slug_arcade_down(const char *key) {
     if (!arcade.open || code < 0) {
         return false;
     }
-    return arcade.headless ? arcade.held[code] : IsKeyDown(code);
+    if (arcade.headless) {
+        return arcade.held[code];
+    }
+    return code >= MOUSE_CODE ? IsMouseButtonDown(code - MOUSE_CODE) : IsKeyDown(code);
 }
 
 bool slug_arcade_pressed(const char *key) {
@@ -389,7 +372,13 @@ bool slug_arcade_pressed(const char *key) {
     if (!arcade.open || code < 0) {
         return false;
     }
-    return arcade.headless ? arcade.held[code] && !arcade.previous[code] : IsKeyPressed(code);
+    if (arcade.headless) {
+        return arcade.held[code] && !arcade.previous[code];
+    }
+    if (arcade.colour) {
+        return slug_game_pressed(code);
+    }
+    return code >= MOUSE_CODE ? IsMouseButtonPressed(code - MOUSE_CODE) : IsKeyPressed(code);
 }
 
 int64_t slug_arcade_frame_count(void) {
@@ -403,7 +392,22 @@ int32_t slug_arcade_screenshot(const char *path, int32_t scale) {
     if (scale < 1 || scale > 16) {
         return SLUG_ARCADE_BAD_SIZE;
     }
+    if (arcade.colour) {
+        return slug_game_screenshot(path, scale);
+    }
     return write_png(path, scale);
+}
+
+static void unload_sound(named_sound *named) {
+    for (int i = 0; i < named->alias_count; i++) {
+        UnloadSoundAlias(named->aliases[i]);
+    }
+    named->alias_count = 0;
+    named->next_alias = 0;
+    if (named->loaded) {
+        UnloadSound(named->sound);
+        named->loaded = false;
+    }
 }
 
 void slug_arcade_close(void) {
@@ -411,18 +415,23 @@ void slug_arcade_close(void) {
         return;
     }
     for (int i = 0; i < arcade.sound_count; i++) {
-        if (arcade.sounds[i].loaded) {
-            UnloadSound(arcade.sounds[i].sound);
-        }
+        unload_sound(&arcade.sounds[i]);
     }
     arcade.sound_count = 0;
     if (!arcade.headless) {
         if (arcade.audio) {
             CloseAudioDevice();
         }
-        UnloadTexture(arcade.texture);
+        if (arcade.colour) {
+            slug_game_close();
+        } else {
+            UnloadTexture(arcade.texture);
+        }
         CloseWindow();
     } else {
+        if (arcade.colour) {
+            slug_game_close();
+        }
         if (arcade.sound_log != NULL) {
             fclose(arcade.sound_log);
         }
@@ -465,9 +474,8 @@ int32_t slug_arcade_sound(const char *name, const uint8_t *samples, size_t lengt
         named = &arcade.sounds[arcade.sound_count++];
         memset(named, 0, sizeof *named);
         memcpy(named->name, name, name_length + 1);
-    } else if (named->loaded) {
-        UnloadSound(named->sound);
-        named->loaded = false;
+    } else {
+        unload_sound(named);
     }
     named->looping = false;
     if (arcade.audio) {
@@ -502,5 +510,68 @@ int32_t slug_arcade_play(const char *name, int32_t mode) {
             PlaySound(named->sound);
         }
     }
+    return SLUG_ARCADE_OK;
+}
+
+int32_t slug_arcade_wav(const char *name, const uint8_t *data, size_t length) {
+    if (!arcade.open) {
+        return SLUG_ARCADE_NOT_OPEN;
+    }
+    if (length == 0 || length > 0x7FFFFFFF) {
+        return SLUG_ARCADE_BAD_SOUND;
+    }
+    Wave wave = LoadWaveFromMemory(".wav", data, (int)length);
+    if (wave.data == NULL || wave.frameCount == 0) {
+        UnloadWave(wave);
+        return SLUG_ARCADE_BAD_SOUND;
+    }
+    /* Make room for the name with a placeholder, then give it the wave. */
+    static const uint8_t silence = 128;
+    int32_t status = slug_arcade_sound(name, &silence, 1, 22050);
+    if (status == SLUG_ARCADE_OK && arcade.audio) {
+        named_sound *named = find_sound(name);
+        unload_sound(named);
+        named->sound = LoadSoundFromWave(wave);
+        named->loaded = true;
+    }
+    UnloadWave(wave);
+    return status;
+}
+
+int32_t slug_arcade_effect(const char *name, double volume, double pitch) {
+    if (!arcade.open) {
+        return SLUG_ARCADE_NOT_OPEN;
+    }
+    named_sound *named = find_sound(name);
+    if (named == NULL) {
+        return SLUG_ARCADE_UNKNOWN_SOUND;
+    }
+    if (!(volume >= 0 && volume <= 1 && pitch >= 0.1 && pitch <= 10)) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    if (arcade.sound_log != NULL) {
+        fprintf(arcade.sound_log, "%lld effect %s %.2f %.2f\n", (long long)arcade.frames, name,
+                volume, pitch);
+    }
+    if (!named->loaded) {
+        return SLUG_ARCADE_OK;
+    }
+    /* A silent copy if there is one, another while there is room, else the
+     * one that started longest ago. */
+    int at = 0;
+    while (at < named->alias_count && IsSoundPlaying(named->aliases[at])) {
+        at++;
+    }
+    if (at == named->alias_count) {
+        if (at < MAX_ALIASES) {
+            named->aliases[named->alias_count++] = LoadSoundAlias(named->sound);
+        } else {
+            at = named->next_alias;
+            named->next_alias = (at + 1) % MAX_ALIASES;
+        }
+    }
+    SetSoundVolume(named->aliases[at], (float)volume);
+    SetSoundPitch(named->aliases[at], (float)pitch);
+    PlaySound(named->aliases[at]);
     return SLUG_ARCADE_OK;
 }

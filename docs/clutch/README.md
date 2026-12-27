@@ -1,9 +1,81 @@
 # slug-arcade
 
-A 1-bit arcade display, keyboard input, sound, and a 60 Hz frame clock, on
-macOS, Linux and Windows.
+A 2D game library on [raylib](https://www.raylib.com): a colour display,
+textures, a camera, keyboard, mouse, sound, and a 60 Hz game loop, on macOS,
+Linux and Windows. It also has a 1-bit arcade display.
 
 [Source](https://github.com/sluglang/slug-arcade/blob/master/src/slug/arcade.slug).
+
+## A game
+
+`run` opens a colour display and drives the loop. `load` returns the first
+state, `update` makes the next one 60 times a second, and `draw` draws it.
+
+```text
+val arcade = import("slug.arcade")
+
+val main = fn() {
+    arcade.run(
+        {width: 640, height: 360},
+        fn() { {x: 320} },
+        fn(state) {
+            if (arcade.pressed("escape")) {
+                nil
+            } else if (arcade.down("left")) {
+                state + {x: state.x - 4}
+            } else {
+                state
+            }
+        },
+        fn(state) {
+            arcade.clear(0x101828)
+            arcade.circle(state.x, 180, 12, 0xffcc00)
+        },
+    )
+}
+```
+
+The type of the state comes from `load`. A callback written as a named
+function says its type: `val update = fn(state:State):State|nil { ... }`.
+`update` returning nil ends the game, as does closing the window.
+
+A program with its own loop calls `open` with `{colour: true}`, then draws and
+calls `frame`.
+
+## Drawing
+
+Colours are `0xRRGGBB`. The picture stays from frame to frame, so most games
+`clear` it first. Shapes are `rect`, `line`, `circle` and `triangle`; `text`
+writes in a 10-pixel font, at any whole scale. A `Style` sets `alpha`, `add`
+(add light, for glows), `fill` and a line's `thickness`.
+
+Textures come from a PNG (`texture(asset("ship.png"))`), from RGBA bytes
+(`pixels`), or from rows of text (`picture`). `draw` places one by its centre,
+with a `Pose`: `angle`, `scale`, `flipX`, `flipY`, `from` (part of a sprite
+sheet), `tint`, `alpha` and `add`. Load textures once, not in the loop.
+
+`target` makes an empty texture and `into` draws into it, for layers and
+effects. `camera` draws a scene around a point, to scroll, zoom, turn or shake.
+
+`mouse` returns `[x, y]`; the buttons are keys named `mouse-left`,
+`mouse-right` and `mouse-middle`.
+
+## Sound
+
+`sound` (8-bit samples) and `wav` (a WAV file) define named sounds. `effect`
+plays one over itself, with `volume` and `pitch`; `play`, `loop` and `stop`
+control the sound's single main copy.
+
+## Testing
+
+Headless runs, described below, draw nothing and need no window. On a colour
+display they record each call, one a line: `drawn()` returns the frame's calls
+so far, `dump <frame>` writes them to `frame-<n>.txt`, and RECORD and HASHES
+take them in place of bits. There are no pixels, so `shot` and `screenshot`
+are refused. Each frame has exactly one update. A script line may also move
+the mouse, as `mouse:40,50`, where it stays until moved again.
+
+## The 1-bit display
 
 A program opens the display once, then repeats: read input, update its
 state, `present` a frame of bits, and call `frame`, which shows the frame
@@ -33,7 +105,7 @@ then ends after 600 frames. When SLUG_ARCADE_RECORD names a file, every
 frame's bits are appended to it; when SLUG_ARCADE_HASHES does, each
 frame's 64-bit FNV-1a hash is appended, as 8 little-endian bytes.
 
-Sound. `sound` defines a named sound from 8-bit unsigned mono samples (128
+For the 1-bit display, `sound` defines a named sound from 8-bit unsigned mono samples (128
 is silence); `play` starts it from the beginning, `loop` plays it over and
 over, and `stop` stops it. Headless runs make no sound; when
 SLUG_ARCADE_SOUNDS names a file, each `play`, `loop`, and `stop` call is
