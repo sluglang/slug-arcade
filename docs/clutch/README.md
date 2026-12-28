@@ -35,8 +35,28 @@ val main = fn() {
 }
 ```
 
-The type of the state comes from `load`. A callback written as a named
-function says its type: `val update = fn(state:State):State|nil { ... }`.
+The type of the state comes from `load`. A game of any size names it, and
+its callbacks, written as named functions, say so:
+
+```text
+type State = {x: num, speed: num}
+
+val load = fn() { {x: 320, speed: 4} }
+
+val update = fn(state:State):State|nil {
+    if (arcade.pressed("escape")) { nil } else { state + {x: state.x + state.speed} }
+}
+
+val draw = fn(state:State) {
+    arcade.clear(0x101828)
+    arcade.circle(state.x, 180, 12, 0xffcc00)
+}
+
+val main = fn() {
+    arcade.run({width: 640, height: 360}, load, update, draw)
+}
+```
+
 `update` returning nil ends the game, as does closing the window.
 
 A program with its own loop calls `open` with `{colour: true}`, then draws and

@@ -2,8 +2,8 @@ name = "slug-arcade"
 version = "0.12.0"
 
 [dependencies.slug-core]
-url = "https://github.com/sluglang/slug-rs/releases/download/v0.11.2/slug-core-0.11.2.clutch"
-sha256 = "bc09e6da0e3f20d9d9841bb5207c7a83b110d3759aff810df55a39591080e3dc"
+url = "https://github.com/sluglang/slug-rs/releases/download/v0.12.0/slug-core-0.12.0.clutch"
+sha256 = "f00b4cbdf47ac3d298b85995322e846e7f87304287c4bb26441cffea15e06862"
 
 # The vendored raylib is built into native/<platform>/libraylib.a by
 # native/stage-prerequisites.sh when the project is staged.

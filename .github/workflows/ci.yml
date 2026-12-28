@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  SLUG_VERSION: "0.11.4"
+  SLUG_VERSION: "0.12.0"
   MACOSX_DEPLOYMENT_TARGET: "12.0"
 
 jobs:
@@ -20,10 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, platform: linux-x86_64, sha256: cbb414c740c74aee6deb95be0ed0f38295f6826890b8a9ce48bb125c53960770 }
-          - { os: ubuntu-22.04-arm, platform: linux-aarch64, sha256: 8e0e584d215cafd8e9fbb907e9d97880cd4d0dfeaf0466fd06c54d3c693d7b0d }
-          - { os: macos-latest, platform: macos-aarch64, sha256: cfa3fd56faef0d40e178d7bfd4f019820eb8cae4178b34749628937c45dde051 }
-          - { os: windows-latest, platform: windows-x86_64, sha256: 77d92cc75cd02e3bf63adcc19cd954a8e59bf00e5447492c0930086b0c30b132 }
+          - { os: ubuntu-22.04, platform: linux-x86_64, sha256: 8b01260cdf078db87cfcd038c7df78476afcfacfbaaadbd8a89d88ab709bcb80 }
+          - { os: ubuntu-22.04-arm, platform: linux-aarch64, sha256: 5085273a2541ba445ab40f77eb4159641e64bb979a95db7bbc09453135e33da8 }
+          - { os: macos-latest, platform: macos-aarch64, sha256: 122d6e74005d14ad95ce095a8450eace5993701513771d2bd0fdf5f994cec6a4 }
+          - { os: windows-latest, platform: windows-x86_64, sha256: d1f54e763a7abe2c49bb39ea5015fcf618f1581b3229947aa5e7592974cb9184 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -74,7 +74,7 @@ jobs:
           name="slug-$SLUG_VERSION-linux-x86_64"
           cd "$RUNNER_TEMP"
           curl -fsSLO --retry 3 "https://github.com/sluglang/slug-rs/releases/download/v$SLUG_VERSION/$name.tar.gz"
-          echo "cbb414c740c74aee6deb95be0ed0f38295f6826890b8a9ce48bb125c53960770  $name.tar.gz" | shasum -a 256 -c
+          echo "8b01260cdf078db87cfcd038c7df78476afcfacfbaaadbd8a89d88ab709bcb80  $name.tar.gz" | shasum -a 256 -c
           tar -xzf "$name.tar.gz"
           echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
