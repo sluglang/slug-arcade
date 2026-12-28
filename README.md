@@ -6,7 +6,7 @@ mouse, sound and a 60 Hz game loop, and a 1-bit arcade display. The module is
 [`src/slug/arcade.slug`](src/slug/arcade.slug), and its
 [documentation](docs/clutch/README.md) describes it.
 
-It needs Slug 0.11.4 or later (the packed archive runs on 0.11.2 and later) and a C compiler. Windows needs
+It needs Slug 0.12.0 or later and a C compiler. Windows needs
 LLVM (`clang` and `llvm-ar`) and Git, whose `sh` runs the build script; CI
 builds it and runs the headless checks there, and its window, keyboard and sound
 have not yet been tried on a real machine. On Linux it also needs the X11

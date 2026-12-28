@@ -13,7 +13,7 @@ failures before changing the environment.
 
 - Purpose and expected behavior: the `slug.arcade` module, a 2D game
   library and a 1-bit display, on macOS, Linux and Windows.
-- Supported Slug revision and runner path: release 0.11.4 or later,
+- Supported Slug revision and runner path: release 0.12.0 or later,
   `<home>/bin/slug`.
 - Required clutches and platform dependencies: `slug-core`; a C compiler, and
   on Linux the X11 and OpenGL development packages; on Windows LLVM and Git (see `README.md`).

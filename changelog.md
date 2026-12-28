@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Built with Slug and `slug-core` 0.12.0. Slug 0.12.0 or later is needed.
+- The guide shows a game whose state has a named type.
+
 ## 0.12.0 (2026-12-27)
 
 The first release from this repository.
