@@ -24,4 +24,9 @@ Packing needs a library for each platform the manifest lists (Linux on x86_64
 and arm64, macOS on Apple silicon and Windows on x86_64, the platforms Slug is
 released for), so stage on each and gather them before `slug pack`.
 
+To release, set `version` in `project.toml`, rename `## Unreleased` in
+`changelog.md` to `## <version> (<date>)` with a fresh `## Unreleased` above it,
+merge that, then tag the merge commit `v<version>` and push the tag. CI drafts
+a release with that changelog section as its notes; review it and publish it.
+
 raylib is vendored; see [VENDOR.md](native/vendor/VENDOR.md).
