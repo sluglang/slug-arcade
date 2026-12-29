@@ -79,6 +79,10 @@ val checks = fn() {
     // Each display starts the headless logs afresh, so this one is checked.
     arcade.sound("zap", 0x"80ff0080")
     arcade.effect("zap", {volume: 0.5, pitch: 2})
+    arcade.loop("zap", {volume: 0.25})
+    arcade.loop("zap")
+    arcade.stop("zap")
+    test.assertThrows(fn() { arcade.loop("zap", {volume: 2}) })
     arcade.close()
 }
 

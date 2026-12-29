@@ -39,6 +39,7 @@ frameCountRaw = { symbol = "slug_arcade_frame_count", signature = "() -> i64" }
 screenshotRaw = { symbol = "slug_arcade_screenshot", signature = "(cstr path, i32 scale) -> i32" }
 soundRaw = { symbol = "slug_arcade_sound", signature = "(cstr name, bytes samples, i32 rate) -> i32" }
 playRaw = { symbol = "slug_arcade_play", signature = "(cstr name, i32 mode) -> i32" }
+loopRaw = { symbol = "slug_arcade_loop", signature = "(cstr name, f64 volume, f64 pitch) -> i32" }
 closeRaw = { symbol = "slug_arcade_close", signature = "() -> void" }
 wavRaw = { symbol = "slug_arcade_wav", signature = "(cstr name, bytes data) -> i32" }
 effectRaw = { symbol = "slug_arcade_effect", signature = "(cstr name, f64 volume, f64 pitch) -> i32" }

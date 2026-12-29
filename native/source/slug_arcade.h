@@ -62,6 +62,10 @@ int32_t slug_arcade_sound(const char *name, const uint8_t *samples, size_t lengt
  * stops it (2). Headless runs log each call to SLUG_ARCADE_SOUNDS. */
 int32_t slug_arcade_play(const char *name, int32_t mode);
 
+/* Plays a sound repeatedly at `volume`, 0 to 1, and `pitch`, 0.1 to 10,
+ * starting it again if it is already looping. */
+int32_t slug_arcade_loop(const char *name, double volume, double pitch);
+
 /* Sounds from a WAV file, and one that may overlap itself. `volume` is 0 to
  * 1 and `pitch` 0.1 to 10. */
 int32_t slug_arcade_wav(const char *name, const uint8_t *data, size_t length);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `loop` takes the same `Mix` as `effect`, its volume and pitch.
+- The guide lists every signature, and says what changing the blend mode costs.
 - Built with Slug and `slug-core` 0.12.0. Slug 0.12.0 or later is needed.
 - The guide shows a game whose state has a named type.
 

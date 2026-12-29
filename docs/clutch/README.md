@@ -69,6 +69,11 @@ Colours are `0xRRGGBB`. The picture stays from frame to frame, so most games
 writes in a 10-pixel font, at any whole scale. A `Style` sets `alpha`, `add`
 (add light, for glows), `fill` and a line's `thickness`.
 
+`add` changes the blend mode, and each change ends the batch of drawing sent to
+the GPU. A few changes a frame cost little; hundreds, as from a glow drawn
+under each of many sprites, can cost most of a frame. Draw in passes, all of
+one kind together: every glow, then every sprite.
+
 Textures come from a PNG (`texture(asset("ship.png"))`), from RGBA bytes
 (`pixels`), or from rows of text (`picture`). `draw` places one by its centre,
 with a `Pose`: `angle`, `scale`, `flipX`, `flipY`, `from` (part of a sprite
@@ -84,7 +89,8 @@ effects. `camera` draws a scene around a point, to scroll, zoom, turn or shake.
 
 `sound` (8-bit samples) and `wav` (a WAV file) define named sounds. `effect`
 plays one over itself, with `volume` and `pitch`; `play`, `loop` and `stop`
-control the sound's single main copy.
+control the sound's single main copy, and `loop` takes `volume` and `pitch`
+too.
 
 ## Testing
 
@@ -130,6 +136,59 @@ is silence); `play` starts it from the beginning, `loop` plays it over and
 over, and `stop` stops it. Headless runs make no sound; when
 SLUG_ARCADE_SOUNDS names a file, each `play`, `loop`, and `stop` call is
 written to it as a line `<frame> <play|loop|stop> <name>`, with the frame
-that the next `frame` call completes.
+that the next `frame` call completes. A `loop` with its own volume or pitch
+has them after the name.
 
 Failures throw `Error` values whose `type` is `native.arcade`.
+
+## Reference
+
+A parameter with `= value` may be left out.
+
+```text
+keys: list<str>
+open = fn(title:str, width:num, height:num, options:Options = {}):nil
+overlay = fn(x:num, y:num, width:num, height:num, rgb:num):nil
+present = fn(bits:bytes):nil
+frame = fn():bool
+down = fn(key:str):bool
+pressed = fn(key:str):bool
+frameCount = fn():num
+screenshot = fn(path:str, scale = 2):nil
+sound = fn(name:str, samples:bytes, rate = 22050):nil
+play = fn(name:str):nil
+loop = fn(name:str, mix:Mix = {}):nil
+stop = fn(name:str):nil
+close = fn():nil
+run = fn<S>(config:Config, load:fn():S, update:fn(S):S|nil, draw:fn(S):any|nil):nil
+clear = fn(colour = 0):nil
+rect = fn(x:num, y:num, width:num, height:num, colour:num, style:Style = {}):nil
+line = fn(x1:num, y1:num, x2:num, y2:num, colour:num, style:Style = {}):nil
+circle = fn(x:num, y:num, radius:num, colour:num, style:Style = {}):nil
+triangle = fn(x1:num, y1:num, x2:num, y2:num, x3:num, y3:num, colour:num, style:Style = {}):nil
+text = fn(x:num, y:num, message:str, colour:num, scale = 1, style:Style = {}):nil
+textWidth = fn(message:str, scale = 1):num
+texture = fn(data:bytes, smooth = false):Texture
+pixels = fn(width:num, height:num, rgba:bytes, smooth = false):Texture
+target = fn(width:num, height:num, smooth = false):Texture
+picture = fn(rows:list<str>, colours:map<str, num>):Texture
+width = fn(picture:Texture):num
+height = fn(picture:Texture):num
+draw = fn(picture:Texture, x:num, y:num, pose:Pose = {}):nil
+into = fn(picture:Texture, body:fn():any|nil):nil
+camera = fn(view:View, body:fn():any|nil):nil
+mouse = fn():list<num>
+drawn = fn():str
+wav = fn(name:str, data:bytes):nil
+effect = fn(name:str, mix:Mix = {}):nil
+
+resource Texture
+type Options = {rotate: bool|nil, scale: num|nil, colour: bool|nil}
+type Config = {width: num, height: num, title: str|nil, scale: num|nil}
+type Style = {alpha: num|nil, add: bool|nil, fill: bool|nil, thickness: num|nil}
+type View = {x: num, y: num, zoom: num|nil, angle: num|nil}
+type Pose = {angle: num|nil, scale: num|nil, scaleX: num|nil, scaleY: num|nil,
+             flipX: bool|nil, flipY: bool|nil, from: list<num>|nil,
+             tint: num|nil, alpha: num|nil, add: bool|nil}
+type Mix = {volume: num|nil, pitch: num|nil}
+```
