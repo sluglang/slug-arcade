@@ -31,6 +31,7 @@ foreign frameCountRaw = fn():num
 foreign screenshotRaw = fn(path:str, scale:num):num
 foreign soundRaw = fn(name:str, samples:bytes, rate:num):num
 foreign playRaw = fn(name:str, mode:num):num
+foreign loopRaw = fn(name:str, volume:num, pitch:num):num
 foreign closeRaw = fn():nil
 foreign wavRaw = fn(name:str, data:bytes):num
 foreign effectRaw = fn(name:str, volume:num, pitch:num):num
@@ -186,13 +187,6 @@ export val sound = fn(name:str, samples:bytes, rate = 22050):nil {
  */
 export val play = fn(name:str):nil {
     checked(playRaw(name, 0), name)
-}
-
-/**
- * Plays the sound `name` over and over until `stop`.
- */
-export val loop = fn(name:str):nil {
-    checked(playRaw(name, 1), name)
 }
 
 /**
@@ -439,6 +433,15 @@ export val wav = fn(name:str, data:bytes):nil {
 
 /** How an effect sounds: `volume` from 0 to 1, and `pitch`, where 1 is as made. */
 export type Mix = {volume: num|nil, pitch: num|nil}
+
+/**
+ * Plays the sound `name` over and over until `stop`, at the volume and pitch
+ * of `mix`. Looping a sound that is already looping starts it again, with the
+ * new `mix`.
+ */
+export val loop = fn(name:str, mix:Mix = {}):nil {
+    checked(loopRaw(name, mix.volume ?? 1, mix.pitch ?? 1), name)
+}
 
 /** Plays a sound over any of it already playing, up to four at once. */
 export val effect = fn(name:str, mix:Mix = {}):nil {

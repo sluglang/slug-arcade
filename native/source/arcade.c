@@ -507,8 +507,43 @@ int32_t slug_arcade_play(const char *name, int32_t mode) {
         if (mode == 2) {
             StopSound(named->sound);
         } else {
+            /* As made: a `loop` before may have set its own. */
+            SetSoundVolume(named->sound, 1);
+            SetSoundPitch(named->sound, 1);
             PlaySound(named->sound);
         }
+    }
+    return SLUG_ARCADE_OK;
+}
+
+static bool valid_mix(double volume, double pitch) {
+    return volume >= 0 && volume <= 1 && pitch >= 0.1 && pitch <= 10;
+}
+
+int32_t slug_arcade_loop(const char *name, double volume, double pitch) {
+    if (!arcade.open) {
+        return SLUG_ARCADE_NOT_OPEN;
+    }
+    named_sound *named = find_sound(name);
+    if (named == NULL) {
+        return SLUG_ARCADE_UNKNOWN_SOUND;
+    }
+    if (!valid_mix(volume, pitch)) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    if (arcade.sound_log != NULL) {
+        if (volume == 1 && pitch == 1) {
+            fprintf(arcade.sound_log, "%lld loop %s\n", (long long)arcade.frames, name);
+        } else {
+            fprintf(arcade.sound_log, "%lld loop %s %.2f %.2f\n", (long long)arcade.frames, name,
+                    volume, pitch);
+        }
+    }
+    named->looping = true;
+    if (named->loaded) {
+        SetSoundVolume(named->sound, (float)volume);
+        SetSoundPitch(named->sound, (float)pitch);
+        PlaySound(named->sound);
     }
     return SLUG_ARCADE_OK;
 }
@@ -546,7 +581,7 @@ int32_t slug_arcade_effect(const char *name, double volume, double pitch) {
     if (named == NULL) {
         return SLUG_ARCADE_UNKNOWN_SOUND;
     }
-    if (!(volume >= 0 && volume <= 1 && pitch >= 0.1 && pitch <= 10)) {
+    if (!valid_mix(volume, pitch)) {
         return SLUG_ARCADE_BAD_SIZE;
     }
     if (arcade.sound_log != NULL) {
