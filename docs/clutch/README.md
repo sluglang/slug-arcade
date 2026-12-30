@@ -76,8 +76,10 @@ one kind together: every glow, then every sprite.
 
 Textures come from a PNG (`texture(asset("ship.png"))`), from RGBA bytes
 (`pixels`), or from rows of text (`picture`). `draw` places one by its centre,
-with a `Pose`: `angle`, `scale`, `flipX`, `flipY`, `from` (part of a sprite
-sheet), `tint`, `alpha` and `add`. Load textures once, not in the loop.
+with a `Pose`: `angle`, `scale`, `scaleX`, `scaleY`, `flipX`, `flipY`, `from`
+(part of a sprite sheet), `tint`, `alpha` and `add`. `scaleX` and `scaleY`
+stretch one axis, and each replaces `scale` on its own axis. Load textures
+once, not in the loop.
 
 `target` makes an empty texture and `into` draws into it, for layers and
 effects. `camera` draws a scene around a point, to scroll, zoom, turn or shake.
