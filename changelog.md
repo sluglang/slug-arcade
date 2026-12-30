@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The guide lists `scaleX` and `scaleY` among the `Pose` fields.
+
 ## 0.12.1 (2026-12-29)
 
 - `loop` takes the same `Mix` as `effect`, its volume and pitch.
