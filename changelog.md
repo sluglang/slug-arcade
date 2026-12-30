@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A profile shows the wait for the next frame as `waitRaw`, apart from the
+  drawing.
 - The guide lists `scaleX` and `scaleY` among the `Pose` fields.
 
 ## 0.12.1 (2026-12-29)

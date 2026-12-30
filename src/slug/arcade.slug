@@ -24,6 +24,8 @@ val bytes = import("slug.bytes")
 foreign openRaw = fn(title:str, width:num, height:num, rotate:num, scale:num):num
 foreign overlayRaw = fn(x:num, y:num, width:num, height:num, rgb:num):num
 foreign presentRaw = fn(bits:bytes):num
+foreign showRaw = fn():nil
+foreign waitRaw = fn():nil
 foreign frameRaw = fn():bool
 foreign downRaw = fn(key:str):bool
 foreign pressedRaw = fn(key:str):bool
@@ -141,6 +143,8 @@ export val present = fn(bits:bytes):nil {
  * Returns false when the window has closed or the headless script has ended.
  */
 export val frame = fn():bool {
+    showRaw()
+    waitRaw()
     frameRaw()
 }
 

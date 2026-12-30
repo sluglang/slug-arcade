@@ -18,6 +18,9 @@
 #define MOUSE_CODE 500
 #define MAX_ALIASES 4
 
+/* The length of a frame, in seconds. */
+#define TICK (1.0 / 60.0)
+
 typedef struct {
     int32_t x, y, width, height;
     Color color;
@@ -64,6 +67,8 @@ typedef struct {
     overlay overlays[MAX_OVERLAYS];
     int overlay_count;
     int64_t frames;
+    /* When the current frame started, and how long the one before it took. */
+    double started, took;
     /* Headless input and captures. */
     input_event events[MAX_EVENTS];
     int event_count;
@@ -91,6 +96,7 @@ void slug_arcade_loop_sounds(void);
 
 /* In game.c. */
 bool slug_game_frame(void);
+void slug_game_show(void);
 void slug_game_close(void);
 bool slug_game_pressed(int code);
 

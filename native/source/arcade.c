@@ -201,7 +201,6 @@ int32_t slug_arcade_open(const char *title, int32_t width, int32_t height, int32
             free(arcade.pixels);
             return SLUG_ARCADE_NO_WINDOW;
         }
-        SetTargetFPS(60);
         InitAudioDevice();
         arcade.audio = IsAudioDeviceReady();
         Image image = {arcade.pixels, arcade.shown_width, arcade.shown_height, 1,
@@ -313,10 +312,10 @@ bool slug_arcade_frame(void) {
     if (!arcade.open) {
         return false;
     }
-    if (arcade.colour) {
-        return slug_game_frame();
-    }
     if (arcade.headless) {
+        if (arcade.colour) {
+            return slug_game_frame();
+        }
         write_captures();
         if (arcade.record != NULL) {
             fwrite(arcade.bits, 1, arcade.bits_length, arcade.record);
@@ -337,19 +336,51 @@ bool slug_arcade_frame(void) {
         slug_arcade_apply_script();
         return arcade.end_frame < 0 || arcade.frames < arcade.end_frame;
     }
-    slug_arcade_loop_sounds();
-    render();
-    UpdateTexture(arcade.texture, arcade.pixels);
-    BeginDrawing();
-    ClearBackground(BLACK);
-    DrawTexturePro(arcade.texture,
-                   (Rectangle){0, 0, (float)arcade.shown_width, (float)arcade.shown_height},
-                   (Rectangle){0, 0, (float)(arcade.shown_width * arcade.scale),
-                               (float)(arcade.shown_height * arcade.scale)},
-                   (Vector2){0, 0}, 0, WHITE);
-    EndDrawing();
+    PollInputEvents();
+    if (arcade.colour) {
+        return slug_game_frame();
+    }
     arcade.frames++;
     return !WindowShouldClose();
+}
+
+/* Shows the frame in the window. A headless run has none, and `frame` does
+ * all of its work. */
+void slug_arcade_show(void) {
+    if (!arcade.open || arcade.headless) {
+        return;
+    }
+    slug_arcade_loop_sounds();
+    if (arcade.colour) {
+        slug_game_show();
+    } else {
+        render();
+        UpdateTexture(arcade.texture, arcade.pixels);
+        BeginDrawing();
+        ClearBackground(BLACK);
+        DrawTexturePro(arcade.texture,
+                       (Rectangle){0, 0, (float)arcade.shown_width, (float)arcade.shown_height},
+                       (Rectangle){0, 0, (float)(arcade.shown_width * arcade.scale),
+                                   (float)(arcade.shown_height * arcade.scale)},
+                       (Vector2){0, 0}, 0, WHITE);
+        EndDrawing();
+    }
+    SwapScreenBuffer();
+}
+
+/* Sleeps out the rest of the frame's sixtieth of a second, and does nothing
+ * else, so that a profile can tell the sleep from work. */
+void slug_arcade_wait(void) {
+    if (!arcade.open || arcade.headless) {
+        return;
+    }
+    double left = TICK - (GetTime() - arcade.started);
+    if (left > 0) {
+        WaitTime(left);
+    }
+    double now = GetTime();
+    arcade.took = now - arcade.started;
+    arcade.started = now;
 }
 
 static int named_key(const char *key) {
