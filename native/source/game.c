@@ -184,6 +184,7 @@ int32_t slug_game_open(const char *title, int32_t width, int32_t height, int32_t
         game.screen = LoadRenderTexture(width, height);
         begin_screen();
         ClearBackground(BLACK);
+        arcade.started = GetTime();
     }
     arcade.open = true;
     return SLUG_ARCADE_OK;

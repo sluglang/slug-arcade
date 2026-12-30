@@ -207,6 +207,7 @@ int32_t slug_arcade_open(const char *title, int32_t width, int32_t height, int32
                        PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
         arcade.texture = LoadTextureFromImage(image);
         SetTextureFilter(arcade.texture, TEXTURE_FILTER_POINT);
+        arcade.started = GetTime();
     }
     arcade.open = true;
     return SLUG_ARCADE_OK;
