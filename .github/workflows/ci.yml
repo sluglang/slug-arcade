@@ -15,7 +15,28 @@ env:
   MACOSX_DEPLOYMENT_TARGET: "12.0"
 
 jobs:
+  # A tag that does not match the project, or has no notes, stops here.
+  prepare:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check the tag and write the release notes
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 -I scripts/release-notes.py "$GITHUB_REF_NAME" > release-notes.md
+          else
+            echo "No release is drafted." > release-notes.md
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +100,7 @@ jobs:
           echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
         with:
+          pattern: native-*
           path: artifacts
           merge-multiple: true
       - name: Pack
@@ -105,9 +127,19 @@ jobs:
         with:
           name: clutch
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test -f "dist/slug-arcade-${GITHUB_REF_NAME#v}.clutch"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag dist/*
+          version=${GITHUB_REF_NAME#v}
+          test -f "dist/slug-arcade-$version.clutch"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft $prerelease --verify-tag \
+            --title "slug-arcade $version" \
+            --notes-file release-notes.md
