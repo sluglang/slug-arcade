@@ -12,7 +12,6 @@
 
 #define MAX_SIDE 4096
 #define MAX_TEXTURES 1024
-#define TICK (1.0 / 60.0)
 #define FONT_SIZE 10
 
 /* A texture the GPU holds. A handle's release only marks it, and the frame
@@ -180,12 +179,12 @@ int32_t slug_game_open(const char *title, int32_t width, int32_t height, int32_t
             return SLUG_ARCADE_NO_WINDOW;
         }
         SetExitKey(KEY_NULL); /* Escape is the program's to use. */
-        SetTargetFPS(60);
         InitAudioDevice();
         arcade.audio = IsAudioDeviceReady();
         game.screen = LoadRenderTexture(width, height);
         begin_screen();
         ClearBackground(BLACK);
+        arcade.started = GetTime();
     }
     arcade.open = true;
     return SLUG_ARCADE_OK;
@@ -281,10 +280,10 @@ static void write_record(void) {
 }
 
 bool slug_game_frame(void) {
-    /* A target or camera left open ends with its frame. */
-    slug_game_screen();
-    slug_game_camera_end();
     if (arcade.headless) {
+        /* A target or camera left open ends with its frame. */
+        slug_game_screen();
+        slug_game_camera_end();
         write_record();
         game.length = 0;
         if (game.record != NULL) {
@@ -295,7 +294,25 @@ bool slug_game_frame(void) {
         slug_arcade_apply_script();
         return arcade.end_frame < 0 || arcade.frames < arcade.end_frame;
     }
-    slug_arcade_loop_sounds();
+    latch();
+    /* A frame that is nearly on time counts as one update exactly, so that
+     * jitter does not give none one frame and two the next. */
+    double took = arcade.took;
+    if (fabs(took - TICK) < 0.002) {
+        took = TICK;
+    }
+    game.owed += took > 0.25 ? 0.25 : took;
+    drain();
+    begin_screen();
+    arcade.frames++;
+    return !WindowShouldClose();
+}
+
+/* Draws the screen into the window, which the caller then shows. */
+void slug_game_show(void) {
+    /* A target or camera left open ends with its frame. */
+    slug_game_screen();
+    slug_game_camera_end();
     EndTextureMode();
     BeginDrawing();
     ClearBackground(BLACK);
@@ -309,18 +326,6 @@ bool slug_game_frame(void) {
                    (Vector2){0, 0}, 0, WHITE);
     EndBlendMode();
     EndDrawing();
-    latch();
-    /* A frame that is nearly on time counts as one update exactly, so that
-     * jitter does not give none one frame and two the next. */
-    double took = GetFrameTime();
-    if (fabs(took - TICK) < 0.002) {
-        took = TICK;
-    }
-    game.owed += took > 0.25 ? 0.25 : took;
-    drain();
-    begin_screen();
-    arcade.frames++;
-    return !WindowShouldClose();
 }
 
 /* Called while the window, if there is one, is still open. */

@@ -41,6 +41,8 @@ int32_t slug_arcade_present(const uint8_t *bits, size_t length);
 
 /* Shows the presented frame, waits for the next 60 Hz tick, and reads input.
  * Returns false when the window closes or the headless script ends. */
+void slug_arcade_show(void);
+void slug_arcade_wait(void);
 bool slug_arcade_frame(void);
 
 /* Whether a named key is held, or went down since the previous frame. */

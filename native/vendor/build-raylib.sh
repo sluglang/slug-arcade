@@ -13,7 +13,8 @@ trap 'rm -rf "$work"' EXIT
 
 cc=${CC:-cc}
 ar=${AR:-ar}
-flags="-O2 -w -DPLATFORM_DESKTOP_GLFW -DGRAPHICS_API_OPENGL_33 -I$src -I$src/external/glfw/include"
+# The clutch swaps, waits and polls itself, so that the wait is a call of its own.
+flags="-O2 -w -DPLATFORM_DESKTOP_GLFW -DGRAPHICS_API_OPENGL_33 -DSUPPORT_CUSTOM_FRAME_CONTROL=1 -I$src -I$src/external/glfw/include"
 case "$platform" in
   macos-*) flags="$flags -fPIC"; glfw_flags="-x objective-c" ;;
   linux-*) flags="$flags -fPIC -D_GNU_SOURCE -D_GLFW_X11"; glfw_flags="" ;;
