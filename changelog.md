@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.0 (2026-12-30)
+
 - A profile counts the wait for the next frame as idle, apart from the
   drawing. Slug 0.13.2 or later is needed.
 - The guide lists `scaleX` and `scaleY` among the `Pose` fields.
