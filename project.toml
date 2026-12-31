@@ -1,5 +1,6 @@
 name = "slug-arcade"
 version = "0.12.1"
+requires-slug = "0.13.2"
 
 [dependencies.slug-core]
 url = "https://github.com/sluglang/slug-rs/releases/download/v0.12.0/slug-core-0.12.0.clutch"
@@ -33,7 +34,7 @@ openRaw = { symbol = "slug_arcade_open", signature = "(cstr title, i32 width, i3
 overlayRaw = { symbol = "slug_arcade_overlay", signature = "(i32 x, i32 y, i32 width, i32 height, u32 rgb) -> i32" }
 presentRaw = { symbol = "slug_arcade_present", signature = "(bytes bits) -> i32" }
 showRaw = { symbol = "slug_arcade_show", signature = "() -> void" }
-waitRaw = { symbol = "slug_arcade_wait", signature = "() -> void" }
+waitRaw = { symbol = "slug_arcade_wait", signature = "() -> void", waits = true }
 frameRaw = { symbol = "slug_arcade_frame", signature = "() -> bool" }
 downRaw = { symbol = "slug_arcade_down", signature = "(cstr key) -> bool" }
 pressedRaw = { symbol = "slug_arcade_pressed", signature = "(cstr key) -> bool" }
