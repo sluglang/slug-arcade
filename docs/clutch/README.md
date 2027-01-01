@@ -84,6 +84,36 @@ once, not in the loop.
 `target` makes an empty texture and `into` draws into it, for layers and
 effects. `camera` draws a scene around a point, to scroll, zoom, turn or shake.
 
+## Canvases
+
+A game that renders in software, as a first-person view or terrain that wears
+away, writes thousands of small pieces a frame, which as draws of their own
+cost more than their pixels. `canvas` makes a texture that keeps its pixels.
+Write them, then `draw` the canvas once.
+
+`fill` writes a rectangle, without blending, so `alpha` 0 clears it. `replace`
+takes every pixel as bytes. `column` draws a textured column from another
+canvas, `source`: from column `u`, starting at row `v` at `top` and moving
+`step` rows a pixel down. A wall of height `h` showing `rows` rows has `step`
+`rows / h`; `step` 0 is one flat colour. `repeat`, on by default, wraps `u` and
+`v` round the source, and texels with alpha 0 are skipped, so a sprite is
+columns too.
+
+```slug ignore
+val wall = arcade.canvas(64, 64, asset("wall.rgba"))
+val screen = arcade.canvas(320, 200)
+arcade.fill(screen, 0, 0, 320, 200, 0x000000)
+arcade.column(screen, wall, 10, 40, 160, 1, 12, 0, 64 / 120)
+arcade.draw(screen, 400, 300, {scale: 2})
+```
+
+A pixel is written when its centre is inside what a call names, and what falls
+outside the canvas is left. Only a canvas can be the `source`; a texture from
+`texture` or `pixels` keeps no pixels. `read` returns a canvas's pixels and
+`pixelAt` one of them, as `0xRRGGBBAA`, or 0 outside. A canvas changed and
+drawn again in the same frame shows each as it was when drawn, which costs an
+upload each time: write it all, then draw it.
+
 `mouse` returns `[x, y]`; the buttons are keys named `mouse-left`,
 `mouse-right` and `mouse-middle`.
 
@@ -99,8 +129,11 @@ too.
 Headless runs, described below, draw nothing and need no window. On a colour
 display they record each call, one a line: `drawn()` returns the frame's calls
 so far, `dump <frame>` writes them to `frame-<n>.txt`, and RECORD and HASHES
-take them in place of bits. There are no pixels, so `shot` and `screenshot`
-are refused. Each frame has exactly one update. A script line may also move
+take them in place of bits. The screen has no pixels, so `shot` and
+`screenshot` are refused. A canvas has its own: `read` and `pixelAt` work, a
+canvas drawn is recorded with a checksum of what it held, and in a frame the
+script dumps it is also written to `frame-<n>-texture-<id>.png`, where `<id>`
+is the number the record gives it. Each frame has exactly one update. A script line may also move
 the mouse, as `mouse:40,50`, where it stays until moved again.
 
 ## The 1-bit display
@@ -180,6 +213,12 @@ draw = fn(picture:Texture, x:num, y:num, pose:Pose = {}):nil
 into = fn(picture:Texture, body:fn():any|nil):nil
 camera = fn(view:View, body:fn():any|nil):nil
 mouse = fn():list<num>
+canvas = fn(width:num, height:num, rgba:bytes|nil = nil, smooth = false):Texture
+replace = fn(picture:Texture, rgba:bytes):nil
+fill = fn(picture:Texture, x:num, y:num, width:num, height:num, colour:num, alpha = 255):nil
+column = fn(picture:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat = true, tint = 0xffffff):nil
+read = fn(picture:Texture):bytes
+pixelAt = fn(picture:Texture, x:num, y:num):num
 drawn = fn():str
 wav = fn(name:str, data:bytes):nil
 effect = fn(name:str, mix:Mix = {}):nil

@@ -1,6 +1,7 @@
 /* The colour display: raylib draws on the GPU into an offscreen picture, which
  * each frame shows in the window. A headless run makes no GPU call; it checks
- * the arguments the same way and writes each call down. */
+ * the arguments the same way and writes each call down. A canvas's pixels are
+ * held and written here, with or without a window. */
 #include "native/source/internal.h"
 
 #include <math.h>
@@ -29,6 +30,12 @@ struct slug_game_texture {
     uint32_t session, id;
     bool is_target;
     int32_t width, height;
+    /* A canvas's own pixels, RGBA, or NULL for a texture that is not one. */
+    uint8_t *pixels;
+    /* Whether the pixels have changed since they were uploaded, and since
+     * their checksum was taken. */
+    bool stale, unhashed;
+    uint64_t hash;
 };
 
 static slot slots[MAX_TEXTURES];
@@ -510,7 +517,7 @@ static int32_t make(int32_t width, int32_t height, const Image *image, bool smoo
     if (handle == NULL) {
         return SLUG_ARCADE_BAD_TEXTURE;
     }
-    *handle = (slug_game_texture){-1, session, game.textures + 1, image == NULL, width, height};
+    *handle = (slug_game_texture){-1, session, game.textures + 1, image == NULL, width, height, NULL, false, false, 0};
     if (!arcade.headless) {
         drain();
         int free_slot = 0;
@@ -617,7 +624,50 @@ void slug_game_release(slug_game_texture *texture) {
     if (texture->session == session && texture->slot >= 0) {
         slots[texture->slot].released = true;
     }
+    free(texture->pixels);
     free(texture);
+}
+
+static bool dumping(void) {
+    for (int i = 0; i < arcade.capture_count; i++) {
+        if (arcade.captures[i].frame == arcade.frames) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Called as a canvas is drawn. A headless run records a checksum of its
+ * pixels, and writes them as they are now in a frame the script dumps. */
+static void show_canvas(slug_game_texture *canvas) {
+    if (!arcade.headless) {
+        if (canvas->stale) {
+            /* Draws waiting in the batch show what the canvas held. */
+            rlDrawRenderBatchActive();
+            UpdateTexture(slots[canvas->slot].texture, canvas->pixels);
+            canvas->stale = false;
+        }
+        return;
+    }
+    if (canvas->unhashed) {
+        /* FNV-1a, 64-bit. */
+        size_t size = (size_t)canvas->width * (size_t)canvas->height * 4;
+        uint64_t hash = 0xcbf29ce484222325u;
+        for (size_t i = 0; i < size; i++) {
+            hash = (hash ^ canvas->pixels[i]) * 0x100000001b3u;
+        }
+        canvas->hash = hash;
+        canvas->unhashed = false;
+    }
+    record(" canvas=%016llx", (unsigned long long)canvas->hash);
+    if (dumping()) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/frame-%lld-texture-%u.png", arcade.out_dir,
+                 (long long)arcade.frames, (unsigned)canvas->id);
+        Image image = {canvas->pixels, canvas->width, canvas->height, 1,
+                       PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+        ExportImage(image, path);
+    }
 }
 
 int32_t slug_game_draw(slug_game_texture *texture, double x, double y, double angle,
@@ -648,6 +698,9 @@ int32_t slug_game_draw(slug_game_texture *texture, double x, double y, double an
         record(" from=%d,%d,%d,%d", (int)from_x, (int)from_y, (int)width, (int)height);
     }
     record_look(tint, alpha, add);
+    if (texture->pixels != NULL) {
+        show_canvas(texture);
+    }
     record("\n");
     if (!arcade.headless) {
         float wide = (float)(fabs(scale_x) * width), high = (float)(fabs(scale_y) * height);
@@ -676,6 +729,187 @@ int32_t slug_game_draw(slug_game_texture *texture, double x, double y, double an
                        (Rectangle){(float)x, (float)y, wide, high},
                        (Vector2){wide / 2, high / 2}, (float)angle, shade);
     }
+    return SLUG_ARCADE_OK;
+}
+
+/* ---- canvases ---- */
+
+static int32_t canvas_of(const slug_game_texture *texture) {
+    int32_t status = drawing();
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (texture->session != session) {
+        return SLUG_ARCADE_BAD_TEXTURE;
+    }
+    return texture->pixels == NULL ? SLUG_ARCADE_NOT_CANVAS : SLUG_ARCADE_OK;
+}
+
+static void changed(slug_game_texture *canvas) {
+    canvas->stale = true;
+    canvas->unhashed = true;
+}
+
+int32_t slug_game_canvas(int32_t width, int32_t height, const uint8_t *rgba, size_t length,
+                         bool filled, bool smooth, slug_game_texture **out) {
+    *out = NULL;
+    int32_t status = drawing();
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    size_t size = (size_t)width * (size_t)height * 4;
+    if (filled && length != size) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    uint8_t *pixels = calloc(size, 1);
+    if (pixels == NULL) {
+        return SLUG_ARCADE_BAD_TEXTURE;
+    }
+    if (filled) {
+        memcpy(pixels, rgba, size);
+    }
+    Image image = {pixels, width, height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+    status = make(width, height, &image, smooth, out);
+    if (status != SLUG_ARCADE_OK) {
+        free(pixels);
+        return status;
+    }
+    (*out)->pixels = pixels;
+    (*out)->unhashed = true;
+    return SLUG_ARCADE_OK;
+}
+
+int32_t slug_game_replace(slug_game_texture *canvas, const uint8_t *rgba, size_t length) {
+    int32_t status = canvas_of(canvas);
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (length != (size_t)canvas->width * (size_t)canvas->height * 4) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    memcpy(canvas->pixels, rgba, length);
+    changed(canvas);
+    return SLUG_ARCADE_OK;
+}
+
+/* The first pixel whose centre is at or past `edge`, kept within `limit`. */
+static int first_pixel(double edge, int limit) {
+    double at = ceil(edge - 0.5);
+    return at < 0 ? 0 : at > limit ? limit : (int)at;
+}
+
+int32_t slug_game_fill(slug_game_texture *canvas, double x, double y, double width, double height,
+                       uint32_t rgb, int32_t alpha) {
+    int32_t status = canvas_of(canvas);
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (!finite_all(4, x, y, width, height)) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    Color shade = colour(rgb, alpha);
+    uint8_t pixel[4] = {shade.r, shade.g, shade.b, shade.a};
+    int left = first_pixel(x, canvas->width), right = first_pixel(x + width, canvas->width);
+    int top = first_pixel(y, canvas->height), bottom = first_pixel(y + height, canvas->height);
+    for (int row = top; row < bottom; row++) {
+        uint8_t *line = canvas->pixels + (size_t)row * (size_t)canvas->width * 4;
+        for (int column = left; column < right; column++) {
+            memcpy(line + (size_t)column * 4, pixel, 4);
+        }
+    }
+    changed(canvas);
+    return SLUG_ARCADE_OK;
+}
+
+/* 16.16 fixed point. Values are rounded to it one at a time and combined as
+ * integers, so that no compiler's rounding decides which texel is taken. */
+static int64_t fixed(double value) {
+    return (int64_t)llround(value * 65536.0);
+}
+
+static int64_t within(int64_t at, int32_t size, bool repeat) {
+    if (repeat) {
+        at %= size;
+        return at < 0 ? at + size : at;
+    }
+    return at < 0 ? 0 : at >= size ? size - 1 : at;
+}
+
+int32_t slug_game_column(slug_game_texture *canvas, slug_game_texture *source, double x,
+                         double top, double bottom, double width, double u, double v, double step,
+                         bool repeat, uint32_t tint) {
+    int32_t status = canvas_of(canvas);
+    if (status == SLUG_ARCADE_OK) {
+        status = canvas_of(source);
+    }
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (canvas == source) {
+        return SLUG_ARCADE_NESTED;
+    }
+    /* A step past this would leave no two rows of a source neighbours, and
+     * keeping within it keeps the arithmetic below in range. */
+    if (!finite_all(7, x, top, bottom, width, u, v, step) || fabs(step) > MAX_SIDE) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    int left = first_pixel(x, canvas->width), right = first_pixel(x + width, canvas->width);
+    int from = first_pixel(top, canvas->height), to = first_pixel(bottom, canvas->height);
+    if (left >= right || from >= to) {
+        return SLUG_ARCADE_OK;
+    }
+    size_t column = (size_t)within((int64_t)floor(u), source->width, repeat);
+    /* From `top` to the centre of the first row drawn, then that many steps. */
+    int64_t move = fixed(step);
+    int64_t down = (int64_t)from * 65536 + 32768 - fixed(top);
+    int64_t at = fixed(v) + (down / 65536) * move + (down % 65536) * move / 65536;
+    uint32_t red = (tint >> 16) & 255, green = (tint >> 8) & 255, blue = tint & 255;
+    for (int row = from; row < to; row++, at += move) {
+        /* Division rounding down, for a position above the source. */
+        int64_t whole = at / 65536 - (at % 65536 < 0 ? 1 : 0);
+        size_t line = (size_t)within(whole, source->height, repeat);
+        const uint8_t *texel = source->pixels + (line * (size_t)source->width + column) * 4;
+        if (texel[3] == 0) {
+            continue;
+        }
+        uint8_t pixel[4] = {(uint8_t)(texel[0] * red / 255), (uint8_t)(texel[1] * green / 255),
+                            (uint8_t)(texel[2] * blue / 255), texel[3]};
+        uint8_t *target = canvas->pixels + (size_t)row * (size_t)canvas->width * 4;
+        for (int across = left; across < right; across++) {
+            memcpy(target + (size_t)across * 4, pixel, 4);
+        }
+    }
+    changed(canvas);
+    return SLUG_ARCADE_OK;
+}
+
+int32_t slug_game_read(slug_game_texture *canvas, const uint8_t **data, size_t *length) {
+    *data = NULL;
+    *length = 0;
+    int32_t status = canvas_of(canvas);
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    *data = canvas->pixels;
+    *length = (size_t)canvas->width * (size_t)canvas->height * 4;
+    return SLUG_ARCADE_OK;
+}
+
+int32_t slug_game_pixel_at(slug_game_texture *canvas, double x, double y, int64_t *pixel) {
+    *pixel = 0;
+    int32_t status = canvas_of(canvas);
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (!(x >= 0 && y >= 0 && x < canvas->width && y < canvas->height)) {
+        return SLUG_ARCADE_OK;
+    }
+    const uint8_t *at =
+        canvas->pixels + ((size_t)y * (size_t)canvas->width + (size_t)x) * 4;
+    *pixel = ((int64_t)at[0] << 24) | ((int64_t)at[1] << 16) | ((int64_t)at[2] << 8) | at[3];
     return SLUG_ARCADE_OK;
 }
 

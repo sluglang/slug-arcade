@@ -23,6 +23,8 @@
 /* A texture from a display that has since been closed, or too many. */
 #define SLUG_ARCADE_BAD_TEXTURE 12
 #define SLUG_ARCADE_BAD_SOUND 13
+/* A canvas call on a texture that is not a canvas. */
+#define SLUG_ARCADE_NOT_CANVAS 14
 
 /* Opens the display for 1-bit frames of `width` by `height` pixels. With
  * `rotate` 1 a frame is shown turned 90 degrees counter-clockwise, as on an
@@ -76,7 +78,8 @@ int32_t slug_arcade_effect(const char *name, double volume, double pitch);
 /* The colour display, up to 4096 pixels a side. Drawing goes to an offscreen
  * picture that each frame shows, `scale` times over; it stays until drawn
  * over. Colours are 0xRRGGBB, `alpha` is 0 to 255, and `add` adds light
- * rather than mixing. A headless run draws nothing, and records each call. */
+ * rather than mixing. A headless run draws nothing on the screen, and records
+ * each call. */
 typedef struct slug_game_texture slug_game_texture;
 
 int32_t slug_game_open(const char *title, int32_t width, int32_t height, int32_t scale);
@@ -112,6 +115,23 @@ void slug_game_release(slug_game_texture *texture);
 int32_t slug_game_draw(slug_game_texture *texture, double x, double y, double angle,
                        double scale_x, double scale_y, int32_t from_x, int32_t from_y,
                        int32_t width, int32_t height, uint32_t tint, int32_t alpha, bool add);
+
+/* A canvas is a texture that keeps its pixels, four bytes each: red, green,
+ * blue, alpha. It is drawn like any texture, and written with the calls below,
+ * which cover the pixels whose centres are inside what they name. */
+int32_t slug_game_canvas(int32_t width, int32_t height, const uint8_t *rgba, size_t length,
+                         bool filled, bool smooth, slug_game_texture **out);
+int32_t slug_game_replace(slug_game_texture *canvas, const uint8_t *rgba, size_t length);
+int32_t slug_game_fill(slug_game_texture *canvas, double x, double y, double width, double height,
+                       uint32_t rgb, int32_t alpha);
+/* Samples another canvas, `source`, at column `u`, from row `v` at `top`,
+ * `step` rows a pixel down. Texels with alpha 0 are skipped. */
+int32_t slug_game_column(slug_game_texture *canvas, slug_game_texture *source, double x,
+                         double top, double bottom, double width, double u, double v, double step,
+                         bool repeat, uint32_t tint);
+int32_t slug_game_read(slug_game_texture *canvas, const uint8_t **data, size_t *length);
+/* `pixel` is 0xRRGGBBAA, or 0 outside the canvas. */
+int32_t slug_game_pixel_at(slug_game_texture *canvas, double x, double y, int64_t *pixel);
 
 /* Draws into a target until `slug_game_screen`. */
 int32_t slug_game_into(slug_game_texture *target);
