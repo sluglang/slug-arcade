@@ -61,6 +61,12 @@ targetRaw = { symbol = "slug_game_target", signature = "(i32 width, i32 height, 
 widthRaw = { symbol = "slug_game_width", signature = "(handle<Texture> texture) -> i64" }
 heightRaw = { symbol = "slug_game_height", signature = "(handle<Texture> texture) -> i64" }
 drawRaw = { symbol = "slug_game_draw", signature = "(handle<Texture> texture, f64 x, f64 y, f64 angle, f64 scaleX, f64 scaleY, i32 fromX, i32 fromY, i32 width, i32 height, u32 tint, i32 alpha, bool add) -> i32" }
+canvasRaw = { symbol = "slug_game_canvas", signature = "(i32 width, i32 height, bytes rgba, bool filled, bool smooth, out handle<Texture> texture) -> i32" }
+replaceRaw = { symbol = "slug_game_replace", signature = "(handle<Texture> canvas, bytes rgba) -> i32" }
+fillRaw = { symbol = "slug_game_fill", signature = "(handle<Texture> canvas, f64 x, f64 y, f64 width, f64 height, u32 rgb, i32 alpha) -> i32" }
+columnRaw = { symbol = "slug_game_column", signature = "(handle<Texture> canvas, handle<Texture> source, f64 x, f64 top, f64 bottom, f64 width, f64 u, f64 v, f64 step, bool repeat, u32 tint) -> i32" }
+readRaw = { symbol = "slug_game_read", signature = "(handle<Texture> canvas, out bytes pixels) -> i32" }
+pixelAtRaw = { symbol = "slug_game_pixel_at", signature = "(handle<Texture> canvas, f64 x, f64 y, out i64 pixel) -> i32" }
 intoRaw = { symbol = "slug_game_into", signature = "(handle<Texture> target) -> i32" }
 screenRaw = { symbol = "slug_game_screen", signature = "() -> i32" }
 cameraRaw = { symbol = "slug_game_camera", signature = "(f64 x, f64 y, f64 zoom, f64 angle) -> i32" }

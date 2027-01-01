@@ -52,6 +52,12 @@ foreign targetRaw = fn(width:num, height:num, smooth:bool):[num, Texture|nil]
 foreign widthRaw = fn(picture:Texture):num
 foreign heightRaw = fn(picture:Texture):num
 foreign drawRaw = fn(picture:Texture, x:num, y:num, angle:num, scaleX:num, scaleY:num, fromX:num, fromY:num, width:num, height:num, tint:num, alpha:num, add:bool):num
+foreign canvasRaw = fn(width:num, height:num, rgba:bytes, filled:bool, smooth:bool):[num, Texture|nil]
+foreign replaceRaw = fn(canvas:Texture, rgba:bytes):num
+foreign fillRaw = fn(canvas:Texture, x:num, y:num, width:num, height:num, rgb:num, alpha:num):num
+foreign columnRaw = fn(canvas:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat:bool, tint:num):num
+foreign readRaw = fn(canvas:Texture):[num, bytes|nil]
+foreign pixelAtRaw = fn(canvas:Texture, x:num, y:num):[num, num]
 foreign intoRaw = fn(target:Texture):num
 foreign screenRaw = fn():num
 foreign cameraRaw = fn(x:num, y:num, zoom:num, angle:num):num
@@ -80,9 +86,10 @@ val checked = fn(status:num, what:str):nil {
         8 => fail(what + " is not for this kind of display: open it with or without `colour`")
         9 => fail("cannot read " + what)
         10 => fail(what + " needs a window: a headless run has no pixels")
-        11 => fail(what + ": a target or camera cannot be used inside itself or another")
+        11 => fail(what + ": a canvas, target or camera cannot be used inside itself or another")
         12 => fail(what + ": the texture is not one of this display's, or there are too many")
         13 => fail("cannot read " + what + " as a WAV file")
+        14 => fail(what + ": the texture is not a canvas")
         _ => fail("unexpected status from " + what)
     }
 }
@@ -393,6 +400,51 @@ export val draw = fn(picture:Texture, x:num, y:num, pose:Pose = {}):nil {
         ),
         "draw",
     )
+}
+
+/**
+ * A canvas: a texture that keeps its pixels, which `fill`, `column` and
+ * `replace` write. It is transparent, or holds `rgba`, as `pixels` takes it.
+ * `draw` it as any texture.
+ */
+export val canvas = fn(width:num, height:num, rgba:bytes|nil = nil, smooth = false):Texture {
+    made(canvasRaw(width, height, rgba ?? 0x"", rgba != nil, smooth), "a canvas")
+}
+
+/** Replaces every pixel of a canvas. */
+export val replace = fn(picture:Texture, rgba:bytes):nil {
+    checked(replaceRaw(picture, rgba), "replace")
+}
+
+/** Writes a rectangle of a canvas, without blending: `alpha` 0 clears it. */
+export val fill = fn(picture:Texture, x:num, y:num, width:num, height:num, colour:num, alpha = 255):nil {
+    checked(fillRaw(picture, x, y, width, height, colour, alpha), "fill")
+}
+
+/**
+ * A textured column of a canvas, `width` pixels wide from `x`, from `top` to
+ * `bottom`. It takes column `u` of `source`, another canvas, starting at row
+ * `v` at `top` and moving `step` rows a pixel down; `step` 0 is one flat
+ * colour. `repeat` wraps `u` and `v` round the source, and without it they
+ * stop at its edges. Texels with alpha 0 are skipped, and `tint` multiplies
+ * the rest.
+ */
+export val column = fn(picture:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat = true, tint = 0xffffff):nil {
+    checked(columnRaw(picture, source, x, top, bottom, width, u, v, step, repeat, tint), "column")
+}
+
+/** A canvas's pixels, four bytes each, in rows from the top. */
+export val read = fn(picture:Texture):bytes {
+    val [status, found] = readRaw(picture)
+    checked(status, "read")
+    found ?? fail("cannot read the canvas")
+}
+
+/** The pixel of a canvas at (`x`, `y`) as `0xRRGGBBAA`, or 0 outside it. */
+export val pixelAt = fn(picture:Texture, x:num, y:num):num {
+    val [status, found] = pixelAtRaw(picture, x, y)
+    checked(status, "pixelAt")
+    found
 }
 
 /** Runs `body`, whose drawing goes into `picture`, a `target`. */

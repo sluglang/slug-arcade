@@ -1,0 +1,128 @@
+// Canvases, headless: run by scripts/test.sh with tests/canvas.input, which
+// dumps frame 0. A headless canvas has its pixels, so these look at them.
+val arcade = import("slug.arcade")
+val test = import("slug.test")
+
+val red = 0xff0000ff
+val green = 0x00ff00ff
+val blue = 0x0000ffff
+val white = 0xffffffff
+val yellow = 0xffff00ff
+
+// Two wide and three high: red green, blue white, clear yellow.
+val texels = 0x"ff0000ff00ff00ff" + 0x"0000ffffffffffff" + 0x"00000000ffff00ff"
+
+val down = fn(picture:arcade.Texture, x:num, rows:num):list<num> {
+    val each = fn(y:num, out:list<num>):list<num> {
+        if (y == rows) { out } else { recur(y + 1, out :+ arcade.pixelAt(picture, x, y)) }
+    }
+    each(0, [])
+}
+
+val columns = fn(source:arcade.Texture) {
+    val target = arcade.canvas(4, 6)
+    test.assertEqual(down(target, 0, 6), [0, 0, 0, 0, 0, 0])
+
+    // A clear texel leaves what is there.
+    arcade.column(target, source, 0, 0, 3, 1, 0, 0, 1)
+    test.assertEqual(down(target, 0, 4), [red, blue, 0, 0])
+    test.assertEqual(arcade.pixelAt(target, 1, 0), 0)
+
+    // Above the source, repeating comes round from its foot, as `u` does.
+    arcade.column(target, source, 1, 0, 3, 1, 2, -2, 1)
+    test.assertEqual(down(target, 1, 3), [blue, 0, red])
+
+    // Without repeating, both stop at the edges.
+    arcade.column(target, source, 2, 0, 6, 1, 9, -1, 1, false)
+    test.assertEqual(down(target, 2, 6), [green, green, white, yellow, yellow, yellow])
+
+    // Half a texel a row takes each twice; no step is one flat colour.
+    arcade.column(target, source, 3, 0, 4, 1, 1, 0, 0.5)
+    test.assertEqual(down(target, 3, 4), [green, green, white, white])
+    arcade.column(target, source, 3, 0, 4, 1, 1, 1, 0, true, 0x808080)
+    test.assertEqual(down(target, 3, 4), [0x808080ff, 0x808080ff, 0x808080ff, 0x808080ff])
+
+    // Clipped on every side. The rows above the canvas still count.
+    val clipped = arcade.canvas(2, 2)
+    arcade.column(clipped, source, -1, -5, 100, 2, 1, 0, 1)
+    test.assertEqual(down(clipped, 0, 2), [yellow, green])
+    test.assertEqual(down(clipped, 1, 2), [0, 0])
+    arcade.column(clipped, source, 1, 0, 2, 50, 0, 0, 1)
+    test.assertEqual(down(clipped, 1, 2), [red, blue])
+    arcade.column(clipped, source, 5, 0, 2, 1, 0, 0, 1)
+    arcade.column(clipped, source, 0, 2, 1, 1, 0, 0, 1)
+    test.assertEqual(down(clipped, 0, 2), [yellow, green])
+}
+
+val fills = fn() {
+    val target = arcade.canvas(4, 4)
+    arcade.fill(target, -5, -5, 100, 100, 0x102030)
+    test.assertEqual(arcade.pixelAt(target, 3, 3), 0x102030ff)
+    arcade.fill(target, 1, 1, 2, 2, 0, 0)
+    test.assertEqual(down(target, 1, 4), [0x102030ff, 0, 0, 0x102030ff])
+    // A pixel is written when its centre is inside.
+    arcade.fill(target, 0.6, 0, 1, 1, 0xffffff)
+    test.assertEqual([arcade.pixelAt(target, 0, 0), arcade.pixelAt(target, 1, 0)], [0x102030ff, white])
+    // A point is in the pixel it falls in, and none is outside.
+    test.assertEqual(arcade.pixelAt(target, 1.9, 0.9), white)
+    test.assertEqual([arcade.pixelAt(target, -1, 0), arcade.pixelAt(target, 4, 0), arcade.pixelAt(target, 0, 4)], [0, 0, 0])
+}
+
+val whole = fn() {
+    val target = arcade.canvas(2, 1, 0x"0102030405060708")
+    test.assertEqual(arcade.read(target), 0x"0102030405060708")
+    arcade.replace(target, 0x"1112131415161718")
+    test.assertEqual(arcade.read(target), 0x"1112131415161718")
+    test.assertThrows(fn() { arcade.replace(target, 0x"00") })
+    test.assertThrows(fn() { arcade.canvas(2, 1, 0x"") })
+    test.assertThrows(fn() { arcade.canvas(0, 1) })
+}
+
+val refusals = fn(source:arcade.Texture) {
+    val target = arcade.canvas(4, 4)
+    val plain = arcade.pixels(1, 1, 0x"ffffffff")
+    test.assertThrows(fn() { arcade.fill(plain, 0, 0, 1, 1, 0) })
+    test.assertThrows(fn() { arcade.column(plain, source, 0, 0, 1, 1, 0, 0, 1) })
+    test.assertThrows(fn() { arcade.column(target, plain, 0, 0, 1, 1, 0, 0, 1) })
+    test.assertThrows(fn() { arcade.column(target, target, 0, 0, 1, 1, 0, 0, 1) })
+    test.assertThrows(fn() { arcade.column(target, source, 0, 0, 1, 1, 0, 0, 100000) })
+    test.assertThrows(fn() { arcade.read(plain) })
+    test.assertThrows(fn() { arcade.replace(plain, 0x"00000000") })
+    test.assertThrows(fn() { arcade.pixelAt(plain, 0, 0) })
+    test.assertThrows(fn() { arcade.into(target, fn() { nil }) })
+}
+
+// The record of a canvas drawn says what it held. The checksums are the same
+// on every platform, fractions and all.
+val recorded = fn(source:arcade.Texture) {
+    val target = arcade.canvas(16, 16)
+    arcade.column(target, source, 0.4, 0.3, 15.7, 7.2, 1, 0.1, 0.37)
+    arcade.column(target, source, 8.5, -2.6, 13.9, 6, 0, -7.25, 1.618, false, 0xc0a080)
+    arcade.draw(target, 8, 8)
+    val first = arcade.drawn()
+    arcade.draw(target, 8, 8)
+    arcade.fill(target, 0, 0, 1, 1, 0)
+    arcade.draw(target, 8, 8)
+    val line = "texture 2 8.00 8.00 0.00 1.00 1.00 #ffffff canvas="
+    test.assertEqual(first, line + "dbea3e385529ce75\n")
+    test.assertEqual(arcade.drawn(), first + first + line + "a29747ab74975530\n")
+}
+
+val main = fn() {
+    arcade.open("canvas", 64, 64, {colour: true})
+    val source = arcade.canvas(2, 3, texels)
+    test.assertEqual([arcade.width(source), arcade.height(source)], [2, 3])
+    recorded(source)
+    arcade.frame()
+    columns(source)
+    fills()
+    whole()
+    refusals(source)
+    arcade.close()
+
+    arcade.open("again", 64, 64, {colour: true})
+    test.assertThrows(fn() { arcade.read(source) })
+    test.assertThrows(fn() { arcade.fill(source, 0, 0, 1, 1, 0) })
+    arcade.close()
+    println("canvas checks passed")
+}
