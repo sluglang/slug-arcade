@@ -2,11 +2,13 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-31)
+
 - A canvas, a texture that keeps its pixels, for games that render in
   software: `canvas`, `pngCanvas`, `column`, `fill`, `copy`, `replace`,
-  `read` and `pixelAt`. A
-  headless run records a checksum of each canvas drawn, and a dumped frame
-  writes it as a PNG.
+  `read` and `pixelAt`. A headless run records a checksum of each canvas
+  drawn, and a dumped frame writes it as a PNG.
+- Slug 0.13.2 or later is needed, as before.
 
 ## 0.13.0 (2026-12-30)
 
