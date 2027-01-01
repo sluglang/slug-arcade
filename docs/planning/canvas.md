@@ -1,6 +1,6 @@
 # Design: a canvas, a picture the game writes with large operations
 
-Status: proposed, 2026-12-31. Nothing here is built.
+Status: proposed, 2026-12-31. A throwaway prototype has been measured; nothing here is built.
 
 ## Why
 
@@ -10,7 +10,7 @@ Slug, and the calls cost more than the pixels. Slug's values are immutable, so a
 game cannot keep a frame buffer of its own and change it.
 
 A canvas is a pixel buffer held by Arcade. Slug holds a handle to it and says
-what to do in large steps: a wall column, a floor column, a rectangle. Arcade
+what to do: a textured column, a rectangle. Arcade
 does the pixels in C and puts the canvas on screen as one texture. Slug values
 stay immutable; the canvas is a resource, as a target or an open file is.
 
@@ -35,10 +35,20 @@ Headless, without the record, to see how much is left to save:
 | No drawing at all | 8.9 ms | 5.2 ms |
 
 The last row is what tracing, waiting for the forks and the rest of the game
-cost, and no drawing design goes below it. On screen the first two versions ran
-about 3.4 ms slower than headless. So a canvas has room to bring 2 px under the
-16.7 ms that 60 frames a second needs, if drawing into it and uploading it cost
-a few milliseconds. **Neither has been measured.**
+cost, and no drawing design goes below it.
+
+Then a prototype canvas, on screen:
+
+| Version | 2 px | 2 px frames a second | 4 px |
+| --- | --- | --- | --- |
+| The game as it is | 20.9 ms | 45 | 11.1 ms |
+| Canvas, `column` only | 13.1 ms | 59 | 7.8 ms |
+| Canvas, and floor cells passed as bytes | 11.4 ms | 59 | 7.2 ms |
+
+With `column` alone, 2 px holds the 60 frames a second that 4 px does. The
+floors are drawn with one `column` call a cell, `step` 0. The two canvas
+versions gave identical pixels. Their picture was checked by eye against what
+the game draws now, not pixel for pixel.
 
 Tried and set aside, with throwaway prototypes:
 
@@ -47,8 +57,8 @@ Tried and set aside, with throwaway prototypes:
   bytes in Slug costs about what drawing does. Packed in the forks, 18.5 ms.
 - **A stacked wall column, 6 bytes a piece:** 17.3 ms against 17.5 ms without
   it, which is noise.
-- **A floor column in C, given the view:** 17.1 ms, on earlier code. Good, but a
-  call for one kind of game; the canvas takes it in as `floor`.
+- **A floor column in C, given the view:** 17.1 ms, on earlier code, and a call
+  for one kind of game.
 - **Native code in the game:** it cannot draw. A handle belongs to the module
   that made it, and a second library has its own raylib with no window.
 - **Only replacing a texture's pixels:** useful, and part of this design, but on
@@ -83,14 +93,6 @@ export val copy = fn(picture:Texture, source:Texture, x:num, y:num, from:list<nu
 export val column = fn(picture:Texture, source:Texture, x:num, top:num, bottom:num, width:num,
     u:num, v:num, step:num, repeat:bool = true, tint:num = 0xffffff):nil
 
-/**
- * A column of a flat floor or ceiling seen in perspective. For each row, the
- * distance is `rise / (row - horizon)`, and `source` is sampled at
- * (`atX + distance * rayX`, `atY + distance * rayY`), repeating.
- */
-export val floor = fn(picture:Texture, source:Texture, x:num, top:num, bottom:num, width:num,
-    atX:num, atY:num, rayX:num, rayY:num, rise:num, horizon:num, tint:num = 0xffffff):nil
-
 /** The canvas's pixels, four bytes each. */
 export val read = fn(picture:Texture):bytes
 
@@ -107,7 +109,6 @@ The rules for all of them:
 - `tint` multiplies the source's colour, as in `draw`.
 - A source must be a canvas, and must not be the canvas written. Arcade keeps
   no pixels for other textures.
-- `floor` takes 13 of the 16 argument cells a native function may have.
 
 There is no call that sets one pixel. A game that needs that many small writes
 builds `rgba` and calls `replace`.
@@ -141,46 +142,37 @@ frame record cannot:
 - a `dump` also writes each canvas drawn in that frame as a PNG;
 - `read` and `pixelAt` work in a test.
 
-Pixels must match across platforms. `column` steps in fixed point. `floor` needs
-division, so `game.c` must be compiled without floating-point contraction, and
-CI must compare checksums across the three platforms. Whether the manifest can
-ask for that compiler flag is to be checked.
+Pixels must match across platforms, so `column` steps in fixed point, and CI
+compares checksums on the three platforms.
 
 ## Two games
 
 **The first-person viewer.** It traces in forks as now. On the main task each
 wall piece is one `column`, without the loop that tiles a texture down a wall;
-each floor or ceiling piece is one `floor`, with no sampling in Slug; sprites
-are `column` calls, whose transparent pixels are skipped. The canvas is then
-drawn once, and the heads-up display over it as now.
+each floor or ceiling cell is one `column` with `step` 0; sprites are `column`
+calls, whose transparent pixels are skipped. The canvas is then drawn once, and
+the heads-up display over it as now.
 
 **Destructible terrain.** The land is a canvas. An explosion is a `fill` with
 alpha 0, debris landing is a `copy`, and `pixelAt` says whether a shot hit
 ground. It uses neither `column` nor `floor`.
 
 `column` is for games that scale strips: first-person views, and racing games
-with scaled scenery. `floor` is for those with a ground seen in perspective,
-including a Mode 7 style track. Other games need only `canvas`, `replace`,
-`fill`, `copy` and `pixelAt`.
+with scaled scenery. Other games need only `canvas`, `replace`, `fill`, `copy`
+and `pixelAt`.
 
 ## Order of work
 
-1. A prototype of `canvas`, `column` and `floor` with the viewer, measured on
-   screen. **Go on only if 2 px is clearly better than 17.4 ms**, and ideally
-   holds 60 frames a second.
-2. `canvas`, `replace`, `read`, `pixelAt`, the headless record, and tests.
-3. `fill` and `copy`.
-4. `column` and `floor`, with the cross-platform checksum tests.
-
-If step 1 fails, steps 2 and 3 are still worth having on their own, for games
-that make or change pictures.
+1. `canvas`, `column`, `replace`, `read`, `pixelAt`, the headless record, and
+   tests. The prototype has shown `column` is enough for the speed wanted.
+2. `fill` and `copy`.
 
 ## Left for later
 
+- A call for floors seen in perspective, or one taking a column's cells as
+  bytes. The second saved 1.7 ms a frame at 2 px. Both serve one kind of game.
 - Blending, and `add`.
 - A palette, with one byte a pixel.
 - Rotated or scaled `copy`.
-- A filled floor region in one call, if one call per column piece proves too
-  many.
 - A buffer that another library can write, which the native interface has no way
   to express.
