@@ -155,7 +155,7 @@ the heads-up display over it as now.
 
 **Destructible terrain.** The land is a canvas. An explosion is a `fill` with
 alpha 0, debris landing is a `copy`, and `pixelAt` says whether a shot hit
-ground. It uses neither `column` nor `floor`.
+ground. It does not use `column`.
 
 `column` is for games that scale strips: first-person views, and racing games
 with scaled scenery. Other games need only `canvas`, `replace`, `fill`, `copy`
