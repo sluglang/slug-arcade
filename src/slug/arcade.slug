@@ -53,6 +53,8 @@ foreign widthRaw = fn(picture:Texture):num
 foreign heightRaw = fn(picture:Texture):num
 foreign drawRaw = fn(picture:Texture, x:num, y:num, angle:num, scaleX:num, scaleY:num, fromX:num, fromY:num, width:num, height:num, tint:num, alpha:num, add:bool):num
 foreign canvasRaw = fn(width:num, height:num, rgba:bytes, filled:bool, smooth:bool):[num, Texture|nil]
+foreign pngCanvasRaw = fn(data:bytes, smooth:bool):[num, Texture|nil]
+foreign copyRaw = fn(canvas:Texture, source:Texture, x:num, y:num, fromX:num, fromY:num, width:num, height:num):num
 foreign replaceRaw = fn(canvas:Texture, rgba:bytes):num
 foreign fillRaw = fn(canvas:Texture, x:num, y:num, width:num, height:num, rgb:num, alpha:num):num
 foreign columnRaw = fn(canvas:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat:bool, tint:num):num
@@ -403,12 +405,27 @@ export val draw = fn(picture:Texture, x:num, y:num, pose:Pose = {}):nil {
 }
 
 /**
- * A canvas: a texture that keeps its pixels, which `fill`, `column` and
- * `replace` write. It is transparent, or holds `rgba`, as `pixels` takes it.
+ * A canvas: a texture that keeps its pixels, which `fill`, `column`, `copy`
+ * and `replace` write. It is transparent, or holds `rgba`, as `pixels` takes it.
  * `draw` it as any texture.
  */
 export val canvas = fn(width:num, height:num, rgba:bytes|nil = nil, smooth = false):Texture {
     made(canvasRaw(width, height, rgba ?? 0x"", rgba != nil, smooth), "a canvas")
+}
+
+/** A canvas holding a PNG file's picture, as `texture` takes it. */
+export val pngCanvas = fn(data:bytes, smooth = false):Texture {
+    made(pngCanvasRaw(data, smooth), "a PNG image")
+}
+
+/**
+ * Copies `source`, another canvas, or its part `from`, `[x, y, width, height]`,
+ * onto a canvas with its top left at (`x`, `y`). Texels with alpha 0 are
+ * skipped.
+ */
+export val copy = fn(picture:Texture, source:Texture, x:num, y:num, from:list<num>|nil = nil):nil {
+    val part = from ?? [0, 0, 0, 0]
+    checked(copyRaw(picture, source, x, y, part[0], part[1], part[2], part[3]), "copy")
 }
 
 /** Replaces every pixel of a canvas. */
