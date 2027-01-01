@@ -42,11 +42,12 @@ Then a prototype canvas, on screen:
 | Version | 2 px | 2 px frames a second | 4 px |
 | --- | --- | --- | --- |
 | The game as it is | 20.9 ms | 45 | 11.1 ms |
-| Canvas, `column` only | 13.1 ms | 59 | 7.8 ms |
+| Canvas, `column` and `fill` | 13.1 ms | 59 | 7.8 ms |
 | Canvas, and floor cells passed as bytes | 11.4 ms | 59 | 7.2 ms |
 
-With `column` alone, 2 px holds the 60 frames a second that 4 px does. The
-floors are drawn with one `column` call a cell, `step` 0. The two canvas
+With no floor-specific call, 2 px holds the 60 frames a second that 4 px does. The
+floors are drawn with one `column` call a cell, `step` 0, and flat colours, as the
+sky, with `fill`. The two canvas
 versions gave identical pixels. Their picture was checked by eye against what
 the game draws now, not pixel for pixel.
 
@@ -96,7 +97,7 @@ export val column = fn(picture:Texture, source:Texture, x:num, top:num, bottom:n
 /** The canvas's pixels, four bytes each. */
 export val read = fn(picture:Texture):bytes
 
-/** One pixel, as `0xRRGGBBAA`. */
+/** One pixel, as `0xRRGGBBAA`, or 0 outside the canvas. */
 export val pixelAt = fn(picture:Texture, x:num, y:num):num
 ```
 
@@ -163,9 +164,10 @@ and `pixelAt`.
 
 ## Order of work
 
-1. `canvas`, `column`, `replace`, `read`, `pixelAt`, the headless record, and
-   tests. The prototype has shown `column` is enough for the speed wanted.
-2. `fill` and `copy`.
+1. `canvas`, `column`, `fill`, `replace`, `read`, `pixelAt`, the headless
+   record, and tests. The prototype has shown these are enough for the speed
+   wanted.
+2. `copy` and `pngCanvas`.
 
 ## Left for later
 
