@@ -121,6 +121,13 @@ int32_t slug_game_draw(slug_game_texture *texture, double x, double y, double an
  * which cover the pixels whose centres are inside what they name. */
 int32_t slug_game_canvas(int32_t width, int32_t height, const uint8_t *rgba, size_t length,
                          bool filled, bool smooth, slug_game_texture **out);
+int32_t slug_game_png_canvas(const uint8_t *data, size_t length, bool smooth,
+                             slug_game_texture **out);
+/* The part of another canvas at (`from_x`, `from_y`), all of it when `width`
+ * and `height` are 0, with its top left at (`x`, `y`). Texels with alpha 0 are
+ * skipped. */
+int32_t slug_game_copy(slug_game_texture *canvas, slug_game_texture *source, double x, double y,
+                       int32_t from_x, int32_t from_y, int32_t width, int32_t height);
 int32_t slug_game_replace(slug_game_texture *canvas, const uint8_t *rgba, size_t length);
 int32_t slug_game_fill(slug_game_texture *canvas, double x, double y, double width, double height,
                        uint32_t rgb, int32_t alpha);

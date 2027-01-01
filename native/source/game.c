@@ -558,20 +558,31 @@ static int32_t make(int32_t width, int32_t height, const Image *image, bool smoo
     return SLUG_ARCADE_OK;
 }
 
+/* The picture a PNG holds, or one without data when it holds none that fits.
+ * The caller unloads it. */
+static Image read_png(const uint8_t *data, size_t length) {
+    Image image = {0};
+    if (length == 0 || length > 0x7FFFFFFF) {
+        return image;
+    }
+    SetTraceLogLevel(LOG_NONE);
+    image = LoadImageFromMemory(".png", data, (int)length);
+    SetTraceLogLevel(LOG_WARNING);
+    if (image.data != NULL && (image.width > MAX_SIDE || image.height > MAX_SIDE)) {
+        UnloadImage(image);
+        image = (Image){0};
+    }
+    return image;
+}
+
 int32_t slug_game_png(const uint8_t *data, size_t length, bool smooth, slug_game_texture **out) {
     *out = NULL;
     int32_t status = drawing();
     if (status != SLUG_ARCADE_OK) {
         return status;
     }
-    if (length == 0 || length > 0x7FFFFFFF) {
-        return SLUG_ARCADE_BAD_IMAGE;
-    }
-    SetTraceLogLevel(LOG_NONE);
-    Image image = LoadImageFromMemory(".png", data, (int)length);
-    SetTraceLogLevel(LOG_WARNING);
-    if (image.data == NULL || image.width > MAX_SIDE || image.height > MAX_SIDE) {
-        UnloadImage(image);
+    Image image = read_png(data, length);
+    if (image.data == NULL) {
         return SLUG_ARCADE_BAD_IMAGE;
     }
     status = make(image.width, image.height, &image, smooth, out);
@@ -782,6 +793,25 @@ int32_t slug_game_canvas(int32_t width, int32_t height, const uint8_t *rgba, siz
     return SLUG_ARCADE_OK;
 }
 
+int32_t slug_game_png_canvas(const uint8_t *data, size_t length, bool smooth,
+                             slug_game_texture **out) {
+    *out = NULL;
+    int32_t status = drawing();
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    Image image = read_png(data, length);
+    if (image.data == NULL) {
+        return SLUG_ARCADE_BAD_IMAGE;
+    }
+    /* A PNG may hold grey, colour or a palette; a canvas holds one of them. */
+    ImageFormat(&image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    status = slug_game_canvas(image.width, image.height, image.data,
+                              (size_t)image.width * (size_t)image.height * 4, true, smooth, out);
+    UnloadImage(image);
+    return status;
+}
+
 int32_t slug_game_replace(slug_game_texture *canvas, const uint8_t *rgba, size_t length) {
     int32_t status = canvas_of(canvas);
     if (status != SLUG_ARCADE_OK) {
@@ -880,6 +910,51 @@ int32_t slug_game_column(slug_game_texture *canvas, slug_game_texture *source, d
         uint8_t *target = canvas->pixels + (size_t)row * (size_t)canvas->width * 4;
         for (int across = left; across < right; across++) {
             memcpy(target + (size_t)across * 4, pixel, 4);
+        }
+    }
+    changed(canvas);
+    return SLUG_ARCADE_OK;
+}
+
+int32_t slug_game_copy(slug_game_texture *canvas, slug_game_texture *source, double x, double y,
+                       int32_t from_x, int32_t from_y, int32_t width, int32_t height) {
+    int32_t status = canvas_of(canvas);
+    if (status == SLUG_ARCADE_OK) {
+        status = canvas_of(source);
+    }
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (canvas == source) {
+        return SLUG_ARCADE_NESTED;
+    }
+    if (width == 0 && height == 0) {
+        width = source->width;
+        height = source->height;
+    }
+    if (!finite_all(2, x, y) || from_x < 0 || from_y < 0 || width <= 0 || height <= 0 ||
+        from_x > source->width - width || from_y > source->height - height) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    int left = first_pixel(x, canvas->width), right = first_pixel(x + width, canvas->width);
+    int top = first_pixel(y, canvas->height), bottom = first_pixel(y + height, canvas->height);
+    if (left >= right || top >= bottom) {
+        return SLUG_ARCADE_OK;
+    }
+    /* How far into the part the first pixel written is. */
+    int skip_x = (int)floor(left + 0.5 - x), skip_y = (int)floor(top + 0.5 - y);
+    for (int row = top; row < bottom; row++) {
+        int from_row = skip_y + (row - top);
+        from_row = from_row >= height ? height - 1 : from_row;
+        const uint8_t *line = source->pixels + (size_t)(from_y + from_row) * (size_t)source->width * 4;
+        uint8_t *target = canvas->pixels + (size_t)row * (size_t)canvas->width * 4;
+        for (int column = left; column < right; column++) {
+            int from_column = skip_x + (column - left);
+            from_column = from_column >= width ? width - 1 : from_column;
+            const uint8_t *texel = line + (size_t)(from_x + from_column) * 4;
+            if (texel[3] != 0) {
+                memcpy(target + (size_t)column * 4, texel, 4);
+            }
         }
     }
     changed(canvas);

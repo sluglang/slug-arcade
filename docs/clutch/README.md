@@ -88,11 +88,14 @@ effects. `camera` draws a scene around a point, to scroll, zoom, turn or shake.
 
 A game that renders in software, as a first-person view or terrain that wears
 away, writes thousands of small pieces a frame, which as draws of their own
-cost more than their pixels. `canvas` makes a texture that keeps its pixels.
-Write them, then `draw` the canvas once.
+cost more than their pixels. `canvas` makes a texture that keeps its pixels,
+and `pngCanvas` one that holds a PNG's picture. Write them, then `draw` the
+canvas once.
 
-`fill` writes a rectangle, without blending, so `alpha` 0 clears it. `replace`
-takes every pixel as bytes. `column` draws a textured column from another
+`fill` writes a rectangle, without blending, so `alpha` 0 clears it. `copy`
+puts another canvas, or a part of it, with its top left where asked, skipping
+texels with alpha 0: a stamp, a decal or debris landing. `replace` takes every
+pixel as bytes. `column` draws a textured column from another
 canvas, `source`: from column `u`, starting at row `v` at `top` and moving
 `step` rows a pixel down. A wall of height `h` showing `rows` rows has `step`
 `rows / h`; `step` 0 is one flat colour. `repeat`, on by default, wraps `u` and
@@ -214,6 +217,8 @@ into = fn(picture:Texture, body:fn():any|nil):nil
 camera = fn(view:View, body:fn():any|nil):nil
 mouse = fn():list<num>
 canvas = fn(width:num, height:num, rgba:bytes|nil = nil, smooth = false):Texture
+pngCanvas = fn(data:bytes, smooth = false):Texture
+copy = fn(picture:Texture, source:Texture, x:num, y:num, from:list<num>|nil = nil):nil
 replace = fn(picture:Texture, rgba:bytes):nil
 fill = fn(picture:Texture, x:num, y:num, width:num, height:num, colour:num, alpha = 255):nil
 column = fn(picture:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat = true, tint = 0xffffff):nil

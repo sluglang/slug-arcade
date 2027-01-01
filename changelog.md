@@ -3,7 +3,8 @@
 ## Unreleased
 
 - A canvas, a texture that keeps its pixels, for games that render in
-  software: `canvas`, `column`, `fill`, `replace`, `read` and `pixelAt`. A
+  software: `canvas`, `pngCanvas`, `column`, `fill`, `copy`, `replace`,
+  `read` and `pixelAt`. A
   headless run records a checksum of each canvas drawn, and a dumped frame
   writes it as a PNG.
 
