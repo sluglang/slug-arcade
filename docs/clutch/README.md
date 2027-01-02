@@ -112,8 +112,9 @@ arcade.draw(screen, 400, 300, {scale: 2})
 
 `columns` draws many columns in one call, for a game that has thousands of
 short ones a frame. Each is one pixel wide, and samples a part of one `source`
-canvas, so copy a game's textures into one. It takes a 28-byte record each,
-all numbers big-endian:
+canvas, so copy a game's textures into one. It gains only when the records are
+packed in forks: packing them on the main task can cost as much as the calls it
+saves. It takes a 28-byte record each, all numbers big-endian:
 
 | Bytes | Field |
 | --- | --- |
@@ -126,8 +127,17 @@ all numbers big-endian:
 | 8 | `v` and `step`, signed, in 65536ths of a row, 4 each |
 
 `u`, `v` and `step` mean what they do for `column`. `x`, `top`, `bottom` and
-`u` are whole pixels, and none is negative: a column starting above the canvas
-has `top` 0 and a `v` moved down to match. A record that names a part outside
+`u` are whole pixels, and none is negative. For a column whose exact top is
+`t`, drawn from the whole row `top`, add `(top - t) * step` to `v`.
+
+With Slug 0.15.0 or later a bytes template writes a record. Earlier versions
+append its bytes one at a time with `:+`.
+
+```slug ignore
+// `v` and `step` are in 65536ths: int(rows * 65536).
+0x"${x:u16be}${fromX:u16be}${fromY:u16be}${width:u16be}${height:u16be}${tint:u24be}${1:u8}${top:u16be}${bottom:u16be}${u:u16be}${v:i32be}${step:i32be}"
+```
+ A record that names a part outside
 `source`, a `step` of more than 4096 rows or other flags, or bytes that are not
 whole records, fail the call, and nothing is drawn.
 
