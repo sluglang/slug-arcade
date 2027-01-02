@@ -54,6 +54,68 @@ val columns = fn(source:arcade.Texture) {
     test.assertEqual(down(clipped, 0, 2), [yellow, green])
 }
 
+// `n`'s low 16 bits, and 32, big-endian.
+val half = fn(n:num):bytes { 0x"" :+ ((n >> 8) & 255) :+ (n & 255) }
+val word = fn(n:num):bytes { half((n >> 16) & 0xffff) + half(n & 0xffff) }
+
+// A record for `columns`, of the part [fromX, fromY, width, height].
+val record = fn(x:num, part:list<num>, top:num, bottom:num, u:num, v:num, step:num, flags:num = 1, tint:num = 0xffffff):bytes {
+    val head = half(x) + half(part[0]) + half(part[1]) + half(part[2]) + half(part[3])
+    val colour = 0x"" :+ ((tint >> 16) & 255) :+ ((tint >> 8) & 255) :+ (tint & 255) :+ flags
+    head + colour + half(top) + half(bottom) + half(u) + word(int(v * 65536)) + word(int(step * 65536))
+}
+
+val bulk = fn(source:arcade.Texture) {
+    val all = [0, 0, 2, 3]
+
+    // Each record draws what `column` does of the whole source.
+    val one = arcade.canvas(4, 6)
+    val many = arcade.canvas(4, 6)
+    arcade.column(one, source, 0, 0, 3, 1, 0, 0, 1)
+    arcade.column(one, source, 1, 0, 3, 1, 2, -2, 1)
+    arcade.column(one, source, 2, 1, 6, 1, 9, -1, 1, false)
+    arcade.column(one, source, 3, 0, 4, 1, 1, 0, 0.5, true, 0x808080)
+    arcade.columns(many, source, record(0, all, 0, 3, 0, 0, 1) + record(1, all, 0, 3, 2, -2, 1) +
+        record(2, all, 1, 6, 9, -1, 1, 0) + record(3, all, 0, 4, 1, 0, 0.5, 1, 0x808080))
+    test.assertEqual(arcade.read(many), arcade.read(one))
+
+    // `u` and `v` are within the part: its edges repeat, or stop.
+    val part = arcade.canvas(3, 4)
+    arcade.columns(part, source, record(0, [1, 0, 1, 2], 0, 4, 0, 0, 1) +
+        record(1, [1, 0, 1, 2], 0, 4, 7, -1, 1, 0) + record(2, [0, 1, 2, 1], 0, 2, 3, 5, 1))
+    test.assertEqual(down(part, 0, 4), [green, white, green, white])
+    test.assertEqual(down(part, 1, 4), [green, green, white, white])
+    test.assertEqual(down(part, 2, 4), [white, white, 0, 0])
+
+    // Clipped at the foot and the right; none drawn where `bottom` is not below `top`.
+    val clipped = arcade.canvas(1, 2)
+    arcade.columns(clipped, source, record(0, all, 1, 100, 0, 0, 1) + record(5, all, 0, 2, 0, 0, 1) +
+        record(0, all, 1, 1, 1, 0, 1))
+    test.assertEqual(down(clipped, 0, 2), [0, red])
+    arcade.columns(clipped, source, 0x"")
+    test.assertEqual(down(clipped, 0, 2), [0, red])
+
+    // A refused record leaves the canvas as it was, whatever came before it.
+    val kept = arcade.canvas(2, 2)
+    val good = record(0, all, 0, 2, 0, 0, 1)
+    val refused = fn(bad:bytes) {
+        test.assertThrows(fn() { arcade.columns(kept, source, good + bad) })
+        test.assertEqual(down(kept, 0, 2), [0, 0])
+    }
+    refused(0x"00")
+    refused(record(0, [1, 0, 2, 3], 0, 2, 0, 0, 1))
+    refused(record(0, [0, 1, 2, 3], 0, 2, 0, 0, 1))
+    refused(record(0, [0, 0, 0, 3], 0, 2, 0, 0, 1))
+    refused(record(0, [0, 0, 2, 0], 0, 2, 0, 0, 1))
+    refused(record(0, all, 0, 2, 0, 0, 1, 2))
+    refused(record(0, all, 0, 2, 0, 0, 30000))
+
+    val plain = arcade.pixels(1, 1, 0x"ffffffff")
+    test.assertThrows(fn() { arcade.columns(plain, source, good) })
+    test.assertThrows(fn() { arcade.columns(kept, plain, good) })
+    test.assertThrows(fn() { arcade.columns(kept, kept, good) })
+}
+
 val fills = fn() {
     val target = arcade.canvas(4, 4)
     arcade.fill(target, -5, -5, 100, 100, 0x102030)
@@ -160,6 +222,7 @@ val main = fn() {
     recorded(source)
     arcade.frame()
     columns(source)
+    bulk(source)
     fills()
     whole()
     pictures()

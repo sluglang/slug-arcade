@@ -158,6 +158,12 @@ the heads-up display over it as now.
 alpha 0, debris landing is a `copy`, and `pixelAt` says whether a shot hit
 ground. It does not use `column`.
 
+`columns` was added later. At one-pixel columns the first-person viewer made
+over 10,000 calls a frame, and the calls were most of its drawing time on the
+main task. With one call taking packed records from the forks, drawing at one
+spawn point fell from about 15 ms to 3 ms. It takes one `source`, so a game
+gathers its textures into one canvas.
+
 `column` is for games that scale strips: first-person views, and racing games
 with scaled scenery. Other games need only `canvas`, `replace`, `fill`, `copy`
 and `pixelAt`.

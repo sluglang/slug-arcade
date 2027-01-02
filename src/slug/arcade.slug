@@ -58,6 +58,7 @@ foreign copyRaw = fn(canvas:Texture, source:Texture, x:num, y:num, fromX:num, fr
 foreign replaceRaw = fn(canvas:Texture, rgba:bytes):num
 foreign fillRaw = fn(canvas:Texture, x:num, y:num, width:num, height:num, rgb:num, alpha:num):num
 foreign columnRaw = fn(canvas:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat:bool, tint:num):num
+foreign columnsRaw = fn(canvas:Texture, source:Texture, records:bytes):num
 foreign readRaw = fn(canvas:Texture):[num, bytes|nil]
 foreign pixelAtRaw = fn(canvas:Texture, x:num, y:num):[num, num]
 foreign intoRaw = fn(target:Texture):num
@@ -448,6 +449,19 @@ export val fill = fn(picture:Texture, x:num, y:num, width:num, height:num, colou
  */
 export val column = fn(picture:Texture, source:Texture, x:num, top:num, bottom:num, width:num, u:num, v:num, step:num, repeat = true, tint = 0xffffff):nil {
     checked(columnRaw(picture, source, x, top, bottom, width, u, v, step, repeat, tint), "column")
+}
+
+/**
+ * Draws a column one pixel wide for each 28-byte record in `records`, all
+ * sampling parts of one canvas, `source`, in one call. A record is, big-endian:
+ * `x`, `fromX`, `fromY`, `width` and `height`, each 16 bits; `red`, `green`,
+ * `blue` and `flags`, a byte each, where flags 1 repeats and 0 does not; `top`,
+ * `bottom` and `u`, each 16 bits; then `v` and `step`, each signed 16.16 fixed
+ * point. `fromX`, `fromY`, `width` and `height` are the part of `source`, which
+ * `u` and `v` are within. No record is drawn if any is refused.
+ */
+export val columns = fn(picture:Texture, source:Texture, records:bytes):nil {
+    checked(columnsRaw(picture, source, records), "columns")
 }
 
 /** A canvas's pixels, four bytes each, in rows from the top. */
