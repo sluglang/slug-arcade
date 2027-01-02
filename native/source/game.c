@@ -868,6 +868,38 @@ static int64_t within(int64_t at, int32_t size, bool repeat) {
     return at < 0 ? 0 : at >= size ? size - 1 : at;
 }
 
+/* Samples the part of `source` at (`ox`, `oy`) that is `sw` by `sh` down one
+ * column of `canvas`, wrapping or stopping at that part's edges. `at` is the
+ * source row, in 16.16, at the centre of the first row written. */
+static void sample(slug_game_texture *canvas, slug_game_texture *source, int32_t ox, int32_t oy,
+                   int32_t sw, int32_t sh, int left, int right, int from, int to, int64_t u,
+                   int64_t at, int64_t move, bool repeat, uint32_t tint) {
+    size_t column = (size_t)ox + (size_t)within(u, sw, repeat);
+    uint32_t red = (tint >> 16) & 255, green = (tint >> 8) & 255, blue = tint & 255;
+    for (int row = from; row < to; row++, at += move) {
+        /* Division rounding down, for a position above the source. */
+        int64_t whole = at / 65536 - (at % 65536 < 0 ? 1 : 0);
+        size_t line = (size_t)oy + (size_t)within(whole, sh, repeat);
+        const uint8_t *texel = source->pixels + (line * (size_t)source->width + column) * 4;
+        if (texel[3] == 0) {
+            continue;
+        }
+        uint8_t pixel[4] = {(uint8_t)(texel[0] * red / 255), (uint8_t)(texel[1] * green / 255),
+                            (uint8_t)(texel[2] * blue / 255), texel[3]};
+        uint8_t *target = canvas->pixels + (size_t)row * (size_t)canvas->width * 4;
+        for (int across = left; across < right; across++) {
+            memcpy(target + (size_t)across * 4, pixel, 4);
+        }
+    }
+}
+
+/* The source row at the centre of row `from`, for `v` at `top`, in 16.16. */
+static int64_t row_at(int from, int64_t top, int64_t v, int64_t move) {
+    /* From `top` to the centre of the first row drawn, then that many steps. */
+    int64_t down = (int64_t)from * 65536 + 32768 - top;
+    return v + (down / 65536) * move + (down % 65536) * move / 65536;
+}
+
 int32_t slug_game_column(slug_game_texture *canvas, slug_game_texture *source, double x,
                          double top, double bottom, double width, double u, double v, double step,
                          bool repeat, uint32_t tint) {
@@ -891,28 +923,68 @@ int32_t slug_game_column(slug_game_texture *canvas, slug_game_texture *source, d
     if (left >= right || from >= to) {
         return SLUG_ARCADE_OK;
     }
-    size_t column = (size_t)within((int64_t)floor(u), source->width, repeat);
-    /* From `top` to the centre of the first row drawn, then that many steps. */
     int64_t move = fixed(step);
-    int64_t down = (int64_t)from * 65536 + 32768 - fixed(top);
-    int64_t at = fixed(v) + (down / 65536) * move + (down % 65536) * move / 65536;
-    uint32_t red = (tint >> 16) & 255, green = (tint >> 8) & 255, blue = tint & 255;
-    for (int row = from; row < to; row++, at += move) {
-        /* Division rounding down, for a position above the source. */
-        int64_t whole = at / 65536 - (at % 65536 < 0 ? 1 : 0);
-        size_t line = (size_t)within(whole, source->height, repeat);
-        const uint8_t *texel = source->pixels + (line * (size_t)source->width + column) * 4;
-        if (texel[3] == 0) {
-            continue;
-        }
-        uint8_t pixel[4] = {(uint8_t)(texel[0] * red / 255), (uint8_t)(texel[1] * green / 255),
-                            (uint8_t)(texel[2] * blue / 255), texel[3]};
-        uint8_t *target = canvas->pixels + (size_t)row * (size_t)canvas->width * 4;
-        for (int across = left; across < right; across++) {
-            memcpy(target + (size_t)across * 4, pixel, 4);
+    sample(canvas, source, 0, 0, source->width, source->height, left, right, from, to,
+           (int64_t)floor(u), row_at(from, fixed(top), fixed(v), move), move, repeat, tint);
+    changed(canvas);
+    return SLUG_ARCADE_OK;
+}
+
+/* A column record, big-endian: x, fromX, fromY, width and height, each 16
+ * bits; red, green, blue and flags, whose low bit repeats and whose others
+ * are 0; top, bottom and u, each 16 bits; then v and step, signed 16.16. What
+ * neighbouring records of one column tend to share comes first. */
+#define RECORD 28
+
+static uint32_t half(const uint8_t *at) {
+    return (uint32_t)at[0] << 8 | at[1];
+}
+
+static int32_t word(const uint8_t *at) {
+    return (int32_t)(half(at) << 16 | half(at + 2));
+}
+
+int32_t slug_game_columns(slug_game_texture *canvas, slug_game_texture *source,
+                          const uint8_t *records, size_t length) {
+    int32_t status = canvas_of(canvas);
+    if (status == SLUG_ARCADE_OK) {
+        status = canvas_of(source);
+    }
+    if (status != SLUG_ARCADE_OK) {
+        return status;
+    }
+    if (canvas == source) {
+        return SLUG_ARCADE_NESTED;
+    }
+    if (length % RECORD != 0) {
+        return SLUG_ARCADE_BAD_SIZE;
+    }
+    /* Every record is checked before any is drawn. */
+    for (const uint8_t *r = records; r < records + length; r += RECORD) {
+        int32_t from_x = (int32_t)half(r + 2), from_y = (int32_t)half(r + 4);
+        int32_t width = (int32_t)half(r + 6), height = (int32_t)half(r + 8);
+        int64_t step = word(r + 24);
+        if (r[13] > 1 || width == 0 || height == 0 || from_x > source->width - width ||
+            from_y > source->height - height || step > (int64_t)MAX_SIDE * 65536 ||
+            step < -(int64_t)MAX_SIDE * 65536) {
+            return SLUG_ARCADE_BAD_SIZE;
         }
     }
-    changed(canvas);
+    for (const uint8_t *r = records; r < records + length; r += RECORD) {
+        int x = (int)half(r), top = (int)half(r + 14), bottom = (int)half(r + 16);
+        int to = bottom > canvas->height ? canvas->height : bottom;
+        if (x >= canvas->width || top >= to) {
+            continue;
+        }
+        int64_t move = word(r + 24);
+        uint32_t tint = (uint32_t)r[10] << 16 | (uint32_t)r[11] << 8 | r[12];
+        sample(canvas, source, (int32_t)half(r + 2), (int32_t)half(r + 4), (int32_t)half(r + 6),
+               (int32_t)half(r + 8), x, x + 1, top, to, (int64_t)half(r + 18),
+               row_at(top, (int64_t)top * 65536, word(r + 20), move), move, (r[13] & 1) != 0, tint);
+    }
+    if (length > 0) {
+        changed(canvas);
+    }
     return SLUG_ARCADE_OK;
 }
 

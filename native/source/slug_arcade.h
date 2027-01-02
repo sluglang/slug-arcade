@@ -136,6 +136,10 @@ int32_t slug_game_fill(slug_game_texture *canvas, double x, double y, double wid
 int32_t slug_game_column(slug_game_texture *canvas, slug_game_texture *source, double x,
                          double top, double bottom, double width, double u, double v, double step,
                          bool repeat, uint32_t tint);
+/* Draws a column, one pixel wide, for each packed record, from parts of
+ * `source`. */
+int32_t slug_game_columns(slug_game_texture *canvas, slug_game_texture *source,
+                          const uint8_t *records, size_t length);
 int32_t slug_game_read(slug_game_texture *canvas, const uint8_t **data, size_t *length);
 /* `pixel` is 0xRRGGBBAA, or 0 outside the canvas. */
 int32_t slug_game_pixel_at(slug_game_texture *canvas, double x, double y, int64_t *pixel);
